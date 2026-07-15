@@ -225,6 +225,56 @@ Notes:
 - `ReadingBuffer` is domain, not adapter, on purpose: bounded-buffer-with-oldest-dropped is a business rule about acceptable data loss, not an I/O concern — it has no knowledge of WebSockets.
 - `LiveViewState` is the companion app's only domain/application concept for M1 (collapsed per `08_Engineering_Principles_Clean_Architecture.md` §3, since a view-state reducer is thin enough not to need separate domain/application folders yet) — screens (`delivery`) only ever read from it, never from the WebSocket directly.
 
+## 7. Milestone 2 — concrete domain models (cloud persistence)
+
+Adds the backend as a real module and extends the companion app with a second adapter. Scope is deliberately narrow: `devices` + `readings` only — `daily_aggregates` and `alerts` (from `05_Technical_PRD_Backend_Cloud.md` §3) are M3's job, not built here.
+
+```mermaid
+flowchart TB
+    subgraph BED["Backend — domain"]
+        RD["Reading<br/>(device_id, characteristic, value, ts)"]
+        DV["Device<br/>(id, status, last_seen)"]
+        VAL["validate_reading<br/>(range checks per characteristic,<br/>rejects malformed ts)"]
+    end
+
+    subgraph BEA["Backend — application"]
+        ING["IngestReadings<br/>(validates batch, persists valid readings,<br/>touches Device.last_seen)"]
+        LST["ListReadings<br/>(windowed + latest-per-characteristic query)"]
+        PR3["Port: ReadingsRepository"]
+        PR4["Port: DevicesRepository"]
+        PR5["Port: Clock"]
+    end
+
+    subgraph BEAD["Backend — adapters/delivery"]
+        SQL["SQLAlchemy repositories (v1: SQLite)"]
+        AUTH["bearer-token auth dependency"]
+        API["FastAPI routes:<br/>POST /ingest, GET /readings"]
+    end
+
+    RD --> ING
+    DV --> ING
+    VAL --> ING
+    ING --> PR3 --> SQL
+    ING --> PR4 --> SQL
+    LST --> PR3
+    API --> AUTH --> ING
+    API --> LST
+
+    subgraph APPB["Companion App — new adapter"]
+        BC["backendClient.js<br/>(implements Port: BackendClient)<br/>postReadings, getLatestReadings"]
+        BATCH["readingBatcher.js<br/>(accumulates readings,<br/>flush() every ~5s)"]
+    end
+
+    BC -->|"POST /ingest (batched)"| API
+    BC -->|"GET /readings?limit=1<br/>(on load, per characteristic)"| API
+    BATCH --> BC
+```
+
+Notes:
+- `Reading` here is **not** the same class as the firmware's `HeartRateReading`/`StepReading`/`BatteryLevel` — it's the backend's own, flatter domain entity (a single numeric `value` column per the PRD's `readings` table schema). The companion app's `backendClient` is what translates between the two shapes; the backend never imports anything from `firmware-simulator/`.
+- `validate_reading` is domain, not delivery — range-checking is a business rule ("is 312 bpm a real heart rate"), not an HTTP concern. FastAPI/Pydantic only validates request *shape* (types, required fields); `validate_reading` validates request *meaning*.
+- `readingBatcher` is deliberately separate from `backendClient` so the accumulate-and-flush logic is unit-testable as a pure function, independent of the `setInterval` that drives it in the running app.
+
 ## Reading these diagrams
 
 Solid arrows are the v1 path; dotted arrows are upgrade-path connections that don't exist yet but show where they'll plug in without touching domain/application code. This is the same lean-v1-then-upgrade table from the architecture doc, just drawn as data flow instead of listed as text.

@@ -42,4 +42,26 @@ describe('liveViewReducer', () => {
     })
     expect(next).toEqual(initialLiveViewState)
   })
+
+  it('hydrates from a backend snapshot on load', () => {
+    const next = liveViewReducer(initialLiveViewState, {
+      type: 'hydrated',
+      snapshot: {
+        heart_rate: { value: 71, ts: '2026-01-01T00:00:00Z' },
+        step_count: { value: 3214, ts: '2026-01-01T00:00:00Z' },
+        battery_level: { value: 82, ts: '2026-01-01T00:00:00Z' },
+      },
+    })
+    expect(next.currentHr).toBe(71)
+    expect(next.todaySteps).toBe(3214)
+    expect(next.batteryPercent).toBe(82)
+  })
+
+  it('hydrates partially when some characteristics have no backend history yet', () => {
+    const next = liveViewReducer(initialLiveViewState, {
+      type: 'hydrated',
+      snapshot: { heart_rate: null, step_count: null, battery_level: null },
+    })
+    expect(next).toEqual(initialLiveViewState)
+  })
 })

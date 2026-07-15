@@ -42,5 +42,24 @@ Two environment snags hit and worked around, worth remembering: (1) `npm create 
 
 Next: Milestone 2 (cloud persistence) — backend service + DB, ingestion API, app switches from direct-to-device to via-cloud.
 
+**2026-07-16 — Git tracking finally initialized**
+Discovered the repo had never actually been `git init`'d despite earlier journey-log entries about setting one up — Agnivo had opted to create the GitHub side himself to keep credentials out of the session, but the local repo itself was never initialized. Ran `git init`, confirmed the existing root `.gitignore` already correctly excludes `.venv/`, `node_modules/`, `.env`, and `*.db`, and committed everything up through Milestone 1 as a single retroactive commit (tagged `milestone-1`), since there was no prior history to preserve. Going forward: a commit (and a moved/new tag) at the end of each milestone, per `07_Milestone_Plan.md`'s suggestion.
+
+**2026-07-16 — Explanation docs added as a standing artifact**
+Agnivo asked for a narrative walkthrough doc per milestone (system → component → internals, with diagrams and a manual demo script), separate from the architecture/PRD docs — wrote `10_Milestone_1_Explained.md` as the template for this. Going forward, every milestone gets one of these alongside the usual journey-log entry.
+
+**2026-07-16 — Milestone 2 landed**
+Built and demoed cloud persistence. Backend (`backend/`, previously an empty scaffold): domain (`Reading`, `Device`, `validate_reading` — range checks per characteristic + a 5-minute future-timestamp tolerance), application (`IngestReadings`, `ListReadings` behind `ReadingsRepository`/`DevicesRepository`/`Clock` ports), adapters (SQLAlchemy repositories against SQLite, `SystemClock`), delivery (FastAPI: `POST /ingest`, `GET /readings`, bearer-token auth) — 14 pytest tests passing. Companion app extended, not replaced: kept the M1 WebSocket live path untouched and added a second path — `readingBatcher` (accumulate/flush) + `backendClient` (posts batches, fetches latest-on-load) — wired into `useLiveView` via a `hydrated` reducer action. 12 vitest tests passing (5 new).
+
+Scope was deliberately narrower than `05_Technical_PRD_Backend_Cloud.md`'s full data model: only `devices`/`readings` and `/ingest`/`/readings` — `daily_aggregates`, `alerts`, and their endpoints are M3's job, not built here, so there's no dead schema sitting unused.
+
+Two real bugs surfaced during manual verification (not just theoretical — both would have silently broken the demo):
+1. **SQLite drops timezone info** through SQLAlchemy's `DateTime(timezone=True)` on read (Postgres would have preserved it) — a round-tripped `last_seen`/`ts` came back naive, failing an equality check against the aware datetime that went in. Fixed by re-attaching UTC in the repository adapters (`_as_utc()`) — exactly the kind of backend-specific quirk clean architecture is supposed to localize to one file.
+2. **CORS was never configured** — the companion app (`:5173`) and backend (`:8000`) are different origins, so every `POST /ingest`/`GET /readings` was silently blocked by the browser (`net::ERR_FAILED` in the network log, no error reaching FastAPI at all) until `CORSMiddleware` was added. This wasn't in the original plan; it only surfaced during live browser verification, which is exactly why that step isn't optional.
+
+Verified two scenarios live, not just via tests: (a) normal operation — connect, watch live updates, confirm `POST /ingest` batches succeed in the background; (b) the actual persistence claim, more rigorously than "refresh the page" — stopped the firmware simulator entirely so the WebSocket could never connect, reloaded, clicked Connect, and confirmed the app still showed the last HR/steps/battery values (141 bpm / 1,563 steps / 99%), sourced from the backend alone, with the connection badge honestly showing "Disconnected" throughout.
+
+Next: Milestone 3 (analytics & trends) — daily aggregate job, Trends screen, threshold alert rule + Alerts screen.
+
 ---
 *Next entries will be appended as work continues.*

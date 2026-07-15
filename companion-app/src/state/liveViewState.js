@@ -23,6 +23,8 @@ export function liveViewReducer(state, action) {
       return { ...state, connectionStatus: action.status }
     case 'reading-received':
       return applyReading(state, action.reading)
+    case 'hydrated':
+      return applySnapshot(state, action.snapshot)
     default:
       return state
   }
@@ -40,4 +42,21 @@ function applyReading(state, reading) {
     default:
       return state
   }
+}
+
+// Backend snapshot shape (backend/delivery/schemas.py ReadingOut), keyed by
+// characteristic — unlike the firmware's wire shape, the backend always
+// uses a single generic `value` field regardless of characteristic.
+function applySnapshot(state, snapshot) {
+  let next = state
+  if (snapshot.heart_rate) {
+    next = { ...next, currentHr: snapshot.heart_rate.value, lastUpdated: snapshot.heart_rate.ts }
+  }
+  if (snapshot.step_count) {
+    next = { ...next, todaySteps: snapshot.step_count.value, lastUpdated: snapshot.step_count.ts }
+  }
+  if (snapshot.battery_level) {
+    next = { ...next, batteryPercent: snapshot.battery_level.value, lastUpdated: snapshot.battery_level.ts }
+  }
+  return next
 }
