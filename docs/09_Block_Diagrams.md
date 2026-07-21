@@ -223,7 +223,7 @@ flowchart TB
 Notes:
 - The four firmware value objects (`HeartRateReading`, `StepReading`, `BatteryLevel`, `DeviceStatus`) are the same shapes that get serialized onto the wire per the GATT-shaped contract in `03_Technical_PRD_Firmware_Simulator.md` §4 — domain owns the shape, the adapter only owns serialization.
 - `ReadingBuffer` is domain, not adapter, on purpose: bounded-buffer-with-oldest-dropped is a business rule about acceptable data loss, not an I/O concern — it has no knowledge of WebSockets.
-- `LiveViewState` is the companion app's only domain/application concept for M1 (collapsed per `08_Engineering_Principles_Clean_Architecture.md` §3, since a view-state reducer is thin enough not to need separate domain/application folders yet) — screens (`delivery`) only ever read from it, never from the WebSocket directly.
+- `LiveViewState` (the reducer, `src/domain/liveViewState.js`) is domain, not application: it's the pure business rule for how a reading updates what's shown (e.g. step_count uses `cumulative`, never `delta`), no I/O or React involved. `src/application/useLiveView.js` is the use-case layer that orchestrates it against the outside world — it imports the domain reducer directly (application→domain is expected) and only takes the true I/O ports (`DeviceConnection`, `BackendClient`) as injected dependencies. Screens (`delivery`) only ever read the resulting state, never the WebSocket directly.
 
 ## 7. Milestone 2 — concrete domain models (cloud persistence)
 
@@ -260,9 +260,12 @@ flowchart TB
     API --> AUTH --> ING
     API --> LST
 
+    subgraph APPD2["Companion App — domain (new)"]
+        BATCH["readingBatcher.js<br/>(accumulates readings,<br/>flush() every ~5s)"]
+    end
+
     subgraph APPB["Companion App — new adapter"]
         BC["backendClient.js<br/>(implements Port: BackendClient)<br/>postReadings, getLatestReadings"]
-        BATCH["readingBatcher.js<br/>(accumulates readings,<br/>flush() every ~5s)"]
     end
 
     BC -->|"POST /ingest (batched)"| API
@@ -273,7 +276,7 @@ flowchart TB
 Notes:
 - `Reading` here is **not** the same class as the firmware's `HeartRateReading`/`StepReading`/`BatteryLevel` — it's the backend's own, flatter domain entity (a single numeric `value` column per the PRD's `readings` table schema). The companion app's `backendClient` is what translates between the two shapes; the backend never imports anything from `firmware-simulator/`.
 - `validate_reading` is domain, not delivery — range-checking is a business rule ("is 312 bpm a real heart rate"), not an HTTP concern. FastAPI/Pydantic only validates request *shape* (types, required fields); `validate_reading` validates request *meaning*.
-- `readingBatcher` is deliberately separate from `backendClient` so the accumulate-and-flush logic is unit-testable as a pure function, independent of the `setInterval` that drives it in the running app.
+- `readingBatcher` is domain, not adapter — accumulate-and-flush is a business rule about batching, not an I/O concern, same reasoning as the firmware simulator's `ReadingBuffer` (§6). It's called directly by `application/useLiveView.js` (application→domain, expected), not injected; only `backendClient` (genuine I/O) is injected via a port.
 
 ## Reading these diagrams
 

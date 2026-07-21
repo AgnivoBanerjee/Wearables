@@ -4,9 +4,11 @@ Scaffolded with Vite (`npm create vite@latest . -- --template react`), following
 
 ```
 src/
-├── adapters/     # DeviceConnection (WebSocket-to-simulator), BackendClient (REST)
-├── state/        # view-state / application logic (domain+application collapsed — see docs/08 §3)
-└── components/   # Live, Trends, Alerts, Onboarding screens — delivery layer, dumb UI only
+├── domain/       # liveViewState (reducer + business rules), readingBatcher — pure, no I/O
+├── application/  # ports.js (DeviceConnection, BackendClient), useLiveView (use-case hook);
+│                 # imports domain/ directly, never a concrete adapters/ module
+├── adapters/     # WebSocketDeviceConnection, BackendClient — concrete port implementations
+└── delivery/     # App.jsx (composition root: reads env, builds adapters, injects), screens
 ```
 
 ## Running (Milestone 1)

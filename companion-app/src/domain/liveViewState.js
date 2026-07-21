@@ -1,7 +1,9 @@
 /**
- * View-state reducer — the one place with business logic in the companion
- * app for Milestone 1 (docs/08 §3: domain+application collapsed since it's
- * this thin). Pure: (state, action) => state, no DOM/network here.
+ * View-state reducer — domain layer: the business rules for how a reading
+ * or a backend snapshot updates what's shown (e.g. step_count uses
+ * `cumulative`, never `delta`). Pure: (state, action) => state, no DOM,
+ * network, or React here — application/useLiveView.js is what orchestrates
+ * this against the outside world.
  *
  * Reading shapes on the wire, keyed by `characteristic`
  * (firmware-simulator/domain/models.py):

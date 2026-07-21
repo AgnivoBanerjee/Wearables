@@ -123,7 +123,7 @@ flowchart TB
 
 **The adapter's four events** ([src/adapters/websocketDeviceConnection.js](../companion-app/src/adapters/websocketDeviceConnection.js)): `onopen` reports `connected` and resets the retry counter; `onmessage` parses JSON and calls `onReading`; `onclose` reports `disconnected` and schedules the next reconnect attempt at an increasing delay; `onerror` just force-closes the socket, which triggers the same `onclose` path. This is the entire "mirrors real BLE reconnection UX" requirement — a plain backoff loop, but shaped as an interface a future real-BLE adapter could also implement without touching anything upstream of it.
 
-**The one real decision in the app** lives in the reducer ([src/state/liveViewState.js](../companion-app/src/state/liveViewState.js)): for `step_count` it reads `cumulative`, never `delta` — so today's total is always correct even if some packets were dropped in transit. Unrecognized characteristics (like `device_status`, which the simulator doesn't emit yet) are ignored, not errored.
+**The one real decision in the app** lives in the reducer ([src/application/liveViewState.js](../companion-app/src/application/liveViewState.js)): for `step_count` it reads `cumulative`, never `delta` — so today's total is always correct even if some packets were dropped in transit. Unrecognized characteristics (like `device_status`, which the simulator doesn't emit yet) are ignored, not errored.
 
 **Delivery is intentionally dumb**: `App.jsx` holds exactly one piece of state (`paired: boolean`) and swaps between `Onboarding` and `LiveScreen`. `LiveScreen`/`ConnectionStatusBadge`/`BatteryIndicator` only ever read `viewState` as a prop — none of them touch the WebSocket or the reducer directly.
 

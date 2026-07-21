@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 
-const DEVICE_ID = import.meta.env.VITE_SIM_DEVICE_ID || 'sim-device-001'
-
 // Pairing stub per docs/06_Wireframes.md §1 — deliberately thin, since real
-// BLE pairing is out of scope for the POC (docs/04 §7).
-export function Onboarding({ onConnect }) {
+// BLE pairing is out of scope for the POC (docs/04 §7). deviceId is passed
+// in by the composition root (App.jsx) rather than read from env here, so
+// this stays a pure presentational component.
+export function Onboarding({ deviceId, onConnect }) {
   const [found, setFound] = useState(false)
 
   useEffect(() => {
@@ -19,7 +19,7 @@ export function Onboarding({ onConnect }) {
         <p className="searching">◎ Searching…</p>
       ) : (
         <>
-          <p>Found: "{DEVICE_ID}"</p>
+          <p>Found: "{deviceId}"</p>
           <button type="button" onClick={onConnect}>
             Connect
           </button>
