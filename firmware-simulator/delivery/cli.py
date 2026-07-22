@@ -11,8 +11,8 @@ import logging
 
 import websockets
 
-from adapters.clock import CompressedClock, SystemClock
-from adapters.websocket_sink import WebSocketReadingsSink
+from adapters.clock import CompressedClock
+from adapters.mock_ble_sink import MockBleReadingsSink
 from application.sampling import SamplingUseCase
 from domain.state_machine import ConnectionStateMachine
 from domain.waveform import StepCadenceModel, WaveformGenerator
@@ -30,11 +30,11 @@ def parse_args(argv=None) -> argparse.Namespace:
 async def run(args: argparse.Namespace) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-    clock = SystemClock() if args.playback_speed == 1.0 else CompressedClock(args.playback_speed)
+    clock = CompressedClock(args.playback_speed)
     waveform = WaveformGenerator(seed=args.seed)
     steps = StepCadenceModel(seed=args.seed)
     state_machine = ConnectionStateMachine()
-    sink = WebSocketReadingsSink()
+    sink = MockBleReadingsSink()
     use_case = SamplingUseCase(
         device_id=args.device_id,
         waveform=waveform,

@@ -1,8 +1,9 @@
 """Value objects the simulator produces.
 
-These are the same shapes that get serialized onto the wire per the
-GATT-shaped contract in docs/03_Technical_PRD_Firmware_Simulator.md §4 —
-domain owns the shape, adapters only own serialization.
+These are the same shapes that get serialized onto the wire per the real
+GATT profile in docs/03_Technical_PRD_Firmware_Simulator.md §4 — domain
+owns the shape (including the per-characteristic `seq`, §4.3), adapters
+only own binary encoding.
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ class DeviceStatus(str, Enum):
 class HeartRateReading:
     device_id: str
     value: int
+    seq: int
     ts: datetime
     unit: str = "bpm"
     characteristic: str = "heart_rate"
@@ -34,6 +36,7 @@ class StepReading:
     device_id: str
     cumulative: int
     delta: int
+    seq: int
     ts: datetime
     characteristic: str = "step_count"
 
@@ -42,6 +45,7 @@ class StepReading:
 class BatteryLevel:
     device_id: str
     percent: int
+    seq: int
     ts: datetime
     unit: str = "percent"
     characteristic: str = "battery_level"
@@ -49,3 +53,16 @@ class BatteryLevel:
     @property
     def is_low(self) -> bool:
         return self.percent <= 15
+
+
+@dataclass(frozen=True)
+class DeviceStatusReading:
+    """A status transition, published/buffered exactly like any other
+    reading — real GATT profiles expose Device Status as a Notify
+    characteristic (§4.1), not just internal firmware state."""
+
+    device_id: str
+    status: DeviceStatus
+    seq: int
+    ts: datetime
+    characteristic: str = "device_status"

@@ -8,7 +8,10 @@ un-shortened amount, so a full simulated day can be demoed in minutes
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import datetime, timedelta, timezone
+
+logger = logging.getLogger(__name__)
 
 
 class SystemClock:
@@ -17,6 +20,9 @@ class SystemClock:
 
     async def sleep(self, seconds: float) -> None:
         await asyncio.sleep(seconds)
+
+    def set_speed(self, multiplier: float) -> None:
+        logger.warning("SystemClock can't change speed at runtime (real wall-clock time) — ignored")
 
 
 class CompressedClock:
@@ -30,3 +36,6 @@ class CompressedClock:
     async def sleep(self, seconds: float) -> None:
         self._simulated_time += timedelta(seconds=seconds)
         await asyncio.sleep(seconds / self._speed)
+
+    def set_speed(self, multiplier: float) -> None:
+        self._speed = multiplier

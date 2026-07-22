@@ -1,8 +1,10 @@
 """Sampling use case — ticks the domain models on schedule, buffers while
 disconnected, and publishes through the ReadingsSink port while streaming.
+Also handles Control Point commands (docs/03 §4.5), decoded from bytes by
+the adapter and handed here as domain command objects.
 
 No import of websockets or any transport here: this orchestrates domain
-logic and reaches the outside world only through the two ports above.
+logic and reaches the outside world only through the ports above.
 """
 from __future__ import annotations
 
@@ -10,7 +12,14 @@ import logging
 
 from application.ports import ClockSource, ReadingsSink
 from domain.buffer import ReadingBuffer
-from domain.models import BatteryLevel, DeviceStatus, HeartRateReading, StepReading
+from domain.control import ControlResult, OtaStubCommand, RequestSyncCommand, SetPlaybackSpeedCommand
+from domain.models import (
+    BatteryLevel,
+    DeviceStatus,
+    DeviceStatusReading,
+    HeartRateReading,
+    StepReading,
+)
 from domain.state_machine import ConnectionStateMachine
 from domain.waveform import StepCadenceModel, WaveformGenerator
 
@@ -38,6 +47,12 @@ class SamplingUseCase:
         self._tick_seconds = tick_seconds
         self._buffer: ReadingBuffer = ReadingBuffer(capacity=buffer_capacity)
         self._battery_percent = 100.0
+        self._seq = {"heart_rate": 0, "step_count": 0, "battery_level": 0, "device_status": 0}
+
+    def _next_seq(self, characteristic: str) -> int:
+        value = self._seq[characteristic] % 65536
+        self._seq[characteristic] += 1
+        return value
 
     async def run_forever(self) -> None:
         while True:
@@ -51,11 +66,25 @@ class SamplingUseCase:
         self._battery_percent = max(0.0, self._battery_percent - 0.0005 * self._tick_seconds)
 
         readings = [
-            HeartRateReading(device_id=self._device_id, value=hr, ts=ts),
-            StepReading(device_id=self._device_id, cumulative=cumulative, delta=delta, ts=ts),
-            BatteryLevel(device_id=self._device_id, percent=round(self._battery_percent), ts=ts),
+            HeartRateReading(device_id=self._device_id, value=hr, seq=self._next_seq("heart_rate"), ts=ts),
+            StepReading(
+                device_id=self._device_id,
+                cumulative=cumulative,
+                delta=delta,
+                seq=self._next_seq("step_count"),
+                ts=ts,
+            ),
+            BatteryLevel(
+                device_id=self._device_id,
+                percent=round(self._battery_percent),
+                seq=self._next_seq("battery_level"),
+                ts=ts,
+            ),
         ]
 
+        await self._publish_or_buffer(readings)
+
+    async def _publish_or_buffer(self, readings: list) -> None:
         if self._state_machine.status == DeviceStatus.STREAMING:
             if len(self._buffer):
                 flushed = self._buffer.drain()
@@ -68,12 +97,46 @@ class SamplingUseCase:
             for reading in readings:
                 self._buffer.push(reading)
 
-    def on_client_connected(self) -> None:
+    async def _emit_status(self) -> None:
+        status = self._state_machine.status
+        reading = DeviceStatusReading(
+            device_id=self._device_id,
+            status=status,
+            seq=self._next_seq("device_status"),
+            ts=self._clock.now(),
+        )
+        await self._publish_or_buffer([reading])
+
+    async def on_client_connected(self) -> None:
         self._state_machine.transition_to(DeviceStatus.CONNECTED)
         self._state_machine.transition_to(DeviceStatus.STREAMING)
         logger.info("state -> %s", self._state_machine.status)
+        await self._emit_status()
 
-    def on_client_disconnected(self) -> None:
+    async def on_client_disconnected(self) -> None:
         self._state_machine.transition_to(DeviceStatus.DISCONNECTED)
         self._state_machine.transition_to(DeviceStatus.RECONNECTING)
         logger.info("state -> %s", self._state_machine.status)
+        await self._emit_status()
+
+    async def handle_control(self, command) -> ControlResult:
+        if isinstance(command, SetPlaybackSpeedCommand):
+            self._clock.set_speed(command.multiplier)
+            logger.info("playback speed -> %.1fx", command.multiplier)
+            return ControlResult(success=True, message=f"speed={command.multiplier:g}x")
+
+        if isinstance(command, RequestSyncCommand):
+            count = len(self._buffer)
+            if self._state_machine.status == DeviceStatus.STREAMING and count:
+                flushed = self._buffer.drain()
+                for buffered in flushed:
+                    await self._sink.publish(buffered)
+                logger.info("request_sync flushed %d buffered readings", len(flushed))
+                return ControlResult(success=True, message=f"flushed={len(flushed)}")
+            return ControlResult(success=True, message="nothing to flush")
+
+        if isinstance(command, OtaStubCommand):
+            logger.info("ota_stub received version=%s (not implemented, stub)", command.version)
+            return ControlResult(success=True, message="updated")
+
+        return ControlResult(success=False, message="unknown command")

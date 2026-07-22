@@ -38,32 +38,40 @@ flowchart LR
 
 ## 2. Firmware simulator — internal blocks
 
+**Updated 2026-07-22 (M3.1):** the wire contract is now the real GATT profile (`docs/03` §4) — binary frames via `gatt_codec.py`, not JSON — and the Control Point write path is real (was a no-op through M1/M2).
+
 ```mermaid
 flowchart TB
     subgraph Domain
         WGA["Waveform Generator<br/>(HR + step models)"]
         SMA["State Machine<br/>(idle/advertising/connected/streaming)"]
+        CTL["Control commands<br/>(SetPlaybackSpeed/RequestSync/OtaStub)"]
     end
     subgraph Application
-        SUC["Sampling Use Case<br/>(ticks domain on schedule)"]
+        SUC["Sampling Use Case<br/>(ticks domain on schedule,<br/>stamps per-characteristic seq,<br/>emits DeviceStatusReading on transitions)"]
+        HC["handle_control(command)<br/>-> ControlResult"]
     end
     subgraph "Ports (interfaces)"
         P1["ReadingsSink"]
-        P2["ClockSource"]
+        P2["ClockSource<br/>(+ set_speed, runtime-adjustable)"]
     end
     subgraph "Adapters (v1 → future)"
-        A1["WebSocket Sink (v1)"]
+        CODEC["gatt_codec.py<br/>(binary encode/decode, MTU=20 enforced)"]
+        A1["MockBleReadingsSink (v1)<br/>binary frames + Control Point request/response"]
         A2["BLE Peripheral Sink (future)"]
         A3["Embedded HAL / Zephyr (future)"]
     end
 
     WGA --> SUC
     SMA --> SUC
+    CTL --> HC
     SUC --> P1
     SUC --> P2
     P1 --> A1
     P1 -.-> A2
     P1 -.-> A3
+    A1 --> CODEC
+    HC --> A1
 ```
 
 ## 3. Companion app — internal blocks
