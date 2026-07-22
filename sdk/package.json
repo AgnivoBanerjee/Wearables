@@ -1,0 +1,17 @@
+{
+  "name": "@wearables-poc/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Reusable client library abstracting the wearable's BLE GATT protocol (docs/12_Technical_PRD_SDK.md).",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^4.1.10"
+  }
+}

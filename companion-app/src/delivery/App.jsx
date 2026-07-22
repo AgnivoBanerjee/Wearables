@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useLiveView } from '../application/useLiveView'
 import { createBackendClient } from '../adapters/backendClient'
-import { connect } from '../adapters/websocketDeviceConnection'
+import { createWearableDeviceConnection } from '../adapters/wearableClientDeviceConnection'
 import { LiveScreen } from './LiveScreen'
 import { Onboarding } from './Onboarding'
 
@@ -21,12 +21,13 @@ const backendClient = createBackendClient({
   authToken: config.backendAuthToken,
 })
 
+const deviceConnection = createWearableDeviceConnection({ simulatorUrl: config.simulatorUrl })
+
 function App() {
   const [paired, setPaired] = useState(false)
   const viewState = useLiveView(paired, {
     deviceId: config.deviceId,
-    simulatorUrl: config.simulatorUrl,
-    deviceConnection: connect,
+    deviceConnection,
     backendClient,
   })
 

@@ -17,12 +17,11 @@ const FLUSH_INTERVAL_MS = 5000
  * @param {boolean} shouldConnect
  * @param {{
  *   deviceId: string,
- *   simulatorUrl: string,
  *   deviceConnection: import('./ports').DeviceConnection,
  *   backendClient: import('./ports').BackendClient,
  * }} deps
  */
-export function useLiveView(shouldConnect, { deviceId, simulatorUrl, deviceConnection, backendClient }) {
+export function useLiveView(shouldConnect, { deviceId, deviceConnection, backendClient }) {
   const [state, dispatch] = useReducer(liveViewReducer, initialLiveViewState)
   const disconnectRef = useRef(null)
 
@@ -40,7 +39,7 @@ export function useLiveView(shouldConnect, { deviceId, simulatorUrl, deviceConne
       if (batch.length > 0) backendClient.postReadings(deviceId, batch)
     }, FLUSH_INTERVAL_MS)
 
-    disconnectRef.current = deviceConnection(simulatorUrl, {
+    disconnectRef.current = deviceConnection(deviceId, {
       onReading: (reading) => {
         dispatch({ type: 'reading-received', reading })
         batcher.push(reading)
@@ -53,7 +52,7 @@ export function useLiveView(shouldConnect, { deviceId, simulatorUrl, deviceConne
       clearInterval(flushTimer)
       disconnectRef.current?.()
     }
-  }, [shouldConnect, deviceId, simulatorUrl, deviceConnection, backendClient])
+  }, [shouldConnect, deviceId, deviceConnection, backendClient])
 
   return state
 }

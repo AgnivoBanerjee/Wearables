@@ -9,9 +9,12 @@
  */
 
 /**
- * Opens a connection and starts delivering readings/status via callbacks;
- * returns a disconnect function.
- * @typedef {(url: string, callbacks: {onReading: (reading: object) => void, onStatusChange: (status: string) => void}) => (() => void)} DeviceConnection
+ * Opens a connection to a device (by device identity, not a transport
+ * URL — a real DeviceConnection connects by *what*, not *where*; the URL
+ * a WebSocket-based adapter happens to need is that adapter's own config,
+ * injected at construction, not part of this call) and starts delivering
+ * readings/status via callbacks; returns a disconnect function.
+ * @typedef {(deviceId: string, callbacks: {onReading: (reading: object) => void, onStatusChange: (status: string) => void}) => (() => void)} DeviceConnection
  */
 
 /**

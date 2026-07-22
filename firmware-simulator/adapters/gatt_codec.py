@@ -49,6 +49,19 @@ OPCODE_OTA_STUB = 0x03
 RESULT_OK = 0x00
 RESULT_ERROR = 0x01
 
+# Heart Rate Measurement (0x2A37) flags byte: bit0=0 selects the UINT8 value
+# format (fine since HR never exceeds 255 bpm); every optional bit (sensor
+# contact, energy expended, RR-interval) is left unset. Real value, not a
+# placeholder — see the flags-byte table in docs/03 §4.1.
+HEART_RATE_FLAGS = 0x00
+
+# Control Point write layout: [opcode][opcode-specific params...]. Sizes are
+# named so a slice boundary reads as "the float param" / "the length prefix"
+# instead of a bare number that happens to match struct's packed size.
+OPCODE_SIZE = 1
+FLOAT_SIZE = struct.calcsize("<f")  # SetPlaybackSpeedCommand's multiplier
+LENGTH_PREFIX_SIZE = 1  # OtaStubCommand's version-string length prefix
+
 
 class PayloadTooLargeError(ValueError):
     """Raised when an encoded frame would exceed the negotiated MTU."""
@@ -69,7 +82,7 @@ def encode_reading(reading) -> bytes:
     """Dispatches by reading type to the matching characteristic layout,
     returning the fully framed bytes (characteristic ID + payload)."""
     if isinstance(reading, HeartRateReading):
-        payload = struct.pack("<BBH", 0, reading.value, reading.seq)
+        payload = struct.pack("<BBH", HEART_RATE_FLAGS, reading.value, reading.seq)
         return _frame(CHARACTERISTIC_HEART_RATE, payload)
 
     if isinstance(reading, BatteryLevel):
@@ -92,26 +105,26 @@ def decode_control_write(payload: bytes):
     """Decodes a Control Point write's payload (post characteristic-ID
     byte) into a domain command. Raises MalformedControlWriteError on a
     truncated payload or unknown opcode."""
-    if len(payload) < 1:
+    if len(payload) < OPCODE_SIZE:
         raise MalformedControlWriteError("empty control write")
 
     opcode = payload[0]
-    params = payload[1:]
+    params = payload[OPCODE_SIZE:]
 
     if opcode == OPCODE_SET_PLAYBACK_SPEED:
-        if len(params) < 4:
+        if len(params) < FLOAT_SIZE:
             raise MalformedControlWriteError("set_playback_speed requires a 4-byte float param")
-        (multiplier,) = struct.unpack("<f", params[:4])
+        (multiplier,) = struct.unpack("<f", params[:FLOAT_SIZE])
         return SetPlaybackSpeedCommand(multiplier=multiplier)
 
     if opcode == OPCODE_REQUEST_SYNC:
         return RequestSyncCommand()
 
     if opcode == OPCODE_OTA_STUB:
-        if len(params) < 1:
+        if len(params) < LENGTH_PREFIX_SIZE:
             raise MalformedControlWriteError("ota_stub requires a length-prefixed version string")
         length = params[0]
-        version_bytes = params[1 : 1 + length]
+        version_bytes = params[LENGTH_PREFIX_SIZE : LENGTH_PREFIX_SIZE + length]
         if len(version_bytes) < length:
             raise MalformedControlWriteError("ota_stub version string truncated")
         return OtaStubCommand(version=version_bytes.decode("utf-8"))

@@ -7,18 +7,27 @@ Rendered as Mermaid so they display natively once this repo is on GitHub. Each c
 
 ## 1. System-level data flow
 
+**Updated 2026-07-16 (M3):** the SDK is now a real box, not a label on the WebSocket link — see §8 for its internals.
+
 ```mermaid
 flowchart LR
     subgraph DEV["Firmware Simulator (Device)"]
         WG["Waveform Generator (domain)"] --> SM["Connection State Machine (domain)"]
         SM --> UC1["Sampling Use Case (application)"]
-        UC1 --> SINK["WebSocket Sink (adapter, v1)"]
+        UC1 --> SINK["Mock-BLE Sink (adapter)<br/>real GATT profile, mocked radio"]
     end
 
-    SINK -->|"GATT-shaped messages"| CONN
+    SINK -->|"binary GATT payloads<br/>(docs/03 §4)"| SDK
+
+    subgraph SDKX["SDK (sdk/)"]
+        SDK["MockTransport (adapter)"] --> PROTO["protocol/ decode (domain)"]
+        PROTO --> WC["WearableClient (application/facade)"]
+    end
+
+    WC -->|"typed events: heartRate,<br/>stepCount, batteryLevel, ..."| CONN
 
     subgraph APPX["Companion App"]
-        CONN["Connection Adapter"] --> VS["View State (domain/application)"]
+        CONN["DeviceConnection adapter<br/>(wraps WearableClient)"] --> VS["View State (domain/application)"]
         VS --> UI["Live / Trends / Alerts UI (delivery)"]
     end
 
@@ -172,6 +181,8 @@ Note the domain box (`Reading + Rule`) never touches HTTP or SQL directly — it
 
 Fleshes out §2/§3 with the actual classes/value-objects M1 introduces, and how they carry data across the device ↔ app boundary. This is the model inventory for the walking skeleton specifically — every later milestone adds to it rather than replacing it.
 
+**Superseded 2026-07-23 (M3.3):** `WebSocketDeviceConnection` (below) is retired — the companion app now implements `DeviceConnection` via `wearableClientDeviceConnection.js`, which wraps the SDK's `WearableClient` instead of a raw WebSocket. See §8 for the SDK's internals and `docs/13_Milestone_3_Explained.md` for the full retarget. The `DeviceConnection` port itself also changed shape slightly: `connect(url, ...)` → `connect(deviceId, ...)`, since a real device connection is identified by device, not a transport URL.
+
 ```mermaid
 flowchart TB
     subgraph FW["Firmware Simulator — domain"]
@@ -285,6 +296,39 @@ Notes:
 - `Reading` here is **not** the same class as the firmware's `HeartRateReading`/`StepReading`/`BatteryLevel` — it's the backend's own, flatter domain entity (a single numeric `value` column per the PRD's `readings` table schema). The companion app's `backendClient` is what translates between the two shapes; the backend never imports anything from `firmware-simulator/`.
 - `validate_reading` is domain, not delivery — range-checking is a business rule ("is 312 bpm a real heart rate"), not an HTTP concern. FastAPI/Pydantic only validates request *shape* (types, required fields); `validate_reading` validates request *meaning*.
 - `readingBatcher` is domain, not adapter — accumulate-and-flush is a business rule about batching, not an I/O concern, same reasoning as the firmware simulator's `ReadingBuffer` (§6). It's called directly by `application/useLiveView.js` (application→domain, expected), not injected; only `backendClient` (genuine I/O) is injected via a port.
+
+## 8. SDK — internal blocks (Milestone 3, as built)
+
+Folder names below are `sdk/src/`'s actual layout — `domain`/`application`/`adapters`, the same convention as `backend/` and `firmware-simulator/`, not the `protocol/`/`client/`/`transport/` names floated before the SDK was actually built.
+
+```mermaid
+flowchart TB
+    subgraph "domain/protocol.js"
+        DEC["decode(frame) → typed reading<br/>{heartRate, stepCount, batteryLevel,<br/>statusChange, controlResponse}"]
+        ENC["encodeSetPlaybackSpeed / encodeRequestSync /<br/>encodeOtaStub → bytes"]
+    end
+    subgraph "application/"
+        WC2["WearableClient (facade)<br/>connect, on(event, cb), sendControl, disconnect<br/>+ per-characteristic missedCount tracking"]
+        PT["Port: Transport<br/>connect, disconnect, write,<br/>onNotification, onDisconnect"]
+    end
+    subgraph "adapters/MockTransport.js"
+        MT["MockTransport (v1)<br/>owns the WebSocket + reconnect backoff"]
+        BT["BleTransport (future — Web Bluetooth /<br/>react-native-ble-plx)"]
+    end
+
+    MT -->|"raw notification bytes"| PT
+    PT --> WC2
+    WC2 --> DEC
+    WC2 --> ENC --> PT --> MT
+    WC2 -->|"5 typed events"| CONSUMER["Consumer<br/>(companion app, examples/standalone-demo.js, ...)"]
+    PT -.-> BT
+```
+
+Notes:
+- `domain/protocol.js` never imports `adapters/` — `WearableClient` (application) is the only thing that imports both the codec and a concrete transport, exactly mirroring the backend's domain/adapters separation in §4. It doesn't import `MockTransport` directly either, though: the transport is *injected* (constructed by whoever composes the client — the companion app's `delivery/App.jsx`, or `examples/standalone-demo.js` — same rule as everywhere else in this repo, application never imports a concrete adapter).
+- **`onDisconnect` is a real port method, not in the original sketch above**: a socket can drop with no GATT notification to explain it, so `WearableClient` needs a channel for that distinct from decoded readings (`onNotification`). This is why there are two separate emitted events — `'statusChange'` (the device's own reported state, e.g. `STREAMING`/`RECONNECTING`, arriving as a normal decoded notification) and `'disconnected'` (the transport itself lost the socket) — not one conflated signal.
+- The M3 demo criterion (`07_Milestone_Plan.md`) — running `WearableClient` from a plain script with no app UI — is `sdk/examples/standalone-demo.js`: this diagram with `Consumer` being a Node script instead of the companion app; nothing else changes, which is the actual proof the abstraction works.
+- `ts` on every emitted reading is stamped by `WearableClient` at receipt (`Date.now()`), not decoded from the wire — the GATT profile (`docs/03` §4.1) never encodes a timestamp, matching real BLE.
 
 ## Reading these diagrams
 
