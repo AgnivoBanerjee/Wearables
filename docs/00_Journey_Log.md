@@ -126,5 +126,12 @@ Also: this journey log's working copy had been overwritten by a concurrent sessi
 
 Next: M3.4/M3.5 (already covered by this session's own verification + explanation doc, so M3 is effectively closed) — then M4 (analytics & trends), Flex per the 2-hours/day timeline.
 
+**2026-07-23 — Bug fix: a non-first client never learned it was connected**
+Agnivo reported the app showing "Connecting…" while heart rate and steps kept updating live — a real bug, not a display glitch. Root cause, confirmed via the simulator's own log: `MockBleReadingsSink`'s handler only called `SamplingUseCase.on_client_connected()` (which broadcasts the `DeviceStatusReading` that flips the app's UI to "Connected") when the client count hit exactly 1 — `if len(self._clients) == 1`. Telemetry (`heart_rate`/`step_count`/`battery_level`) broadcasts to every connected client regardless of when they joined, but that one status notification only ever fired for whichever client happened to be first. A second tab, a reload racing a reconnect, or (as happened live) several queued reconnect attempts landing at once after a restart — any client that wasn't first got real live data with no way to ever learn it was connected.
+
+Fixed in two places: `on_client_connected()` now only runs the actual state-machine transition (`CONNECTED`→`STREAMING`) when not already streaming (re-running it while already `STREAMING` is an illegal transition), but *always* calls `_emit_status()` — so every newly-joined client gets its own status broadcast regardless of how many are already connected. `MockBleReadingsSink`'s handler now calls `on_client_connected()` unconditionally instead of gating it on the client count. Added a regression test (`test_second_client_connecting_while_already_streaming_still_gets_a_status_reading`) driving exactly this sequence. 33 firmware-simulator tests passing (1 new).
+
+Verified live, deliberately reproducing the reported scenario rather than trusting the fix in isolation: restarted the simulator, let several reconnect attempts land as clients 1–4 in quick succession, then opened a brand-new second tab that connected as client #5 — it showed "Connected" with live data within about a second, exactly the case that was broken before.
+
 ---
 *Next entries will be appended as work continues.*

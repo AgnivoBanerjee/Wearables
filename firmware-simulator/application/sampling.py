@@ -108,9 +108,17 @@ class SamplingUseCase:
         await self._publish_or_buffer([reading])
 
     async def on_client_connected(self) -> None:
-        self._state_machine.transition_to(DeviceStatus.CONNECTED)
-        self._state_machine.transition_to(DeviceStatus.STREAMING)
-        logger.info("state -> %s", self._state_machine.status)
+        # Only transition if not already streaming: a 2nd+ client connecting
+        # while a session is already live must not re-run CONNECTED->STREAMING
+        # (illegal from STREAMING) - but it still needs the status broadcast
+        # below, which is what a newly-joined client relies on to learn the
+        # device is actually connected. Without this, a client that isn't
+        # first to connect gets real telemetry but never learns it's
+        # "connected" - live data with a stuck "Connecting..." UI.
+        if self._state_machine.status != DeviceStatus.STREAMING:
+            self._state_machine.transition_to(DeviceStatus.CONNECTED)
+            self._state_machine.transition_to(DeviceStatus.STREAMING)
+            logger.info("state -> %s", self._state_machine.status)
         await self._emit_status()
 
     async def on_client_disconnected(self) -> None:

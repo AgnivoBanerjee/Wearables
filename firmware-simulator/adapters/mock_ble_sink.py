@@ -42,8 +42,12 @@ class MockBleReadingsSink:
     def make_handler(self, use_case: SamplingUseCase):
         async def handler(websocket) -> None:
             self._clients.add(websocket)
-            if len(self._clients) == 1:
-                await use_case.on_client_connected()
+            # Called for every new client, not just the first: each joiner
+            # needs its own status broadcast to learn the device is
+            # connected, even if a session is already streaming (see
+            # SamplingUseCase.on_client_connected's guard against
+            # re-transitioning an already-STREAMING state machine).
+            await use_case.on_client_connected()
             logger.info("client connected (%d total)", len(self._clients))
             try:
                 async for message in websocket:

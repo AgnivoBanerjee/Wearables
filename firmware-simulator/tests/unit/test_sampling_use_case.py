@@ -101,6 +101,23 @@ async def test_device_status_reading_emitted_on_connect_and_disconnect():
 
 
 @pytest.mark.unit
+async def test_second_client_connecting_while_already_streaming_still_gets_a_status_reading():
+    # Regression: a 2nd+ client joining an already-STREAMING session must
+    # not raise (CONNECTED->STREAMING is illegal from STREAMING) and must
+    # still receive its own DeviceStatusReading — otherwise it keeps
+    # receiving live telemetry but its UI never learns it's connected.
+    use_case = make_use_case()
+    await use_case.on_client_connected()  # 1st client
+    use_case._sink.published.clear()
+
+    await use_case.on_client_connected()  # 2nd client, already STREAMING
+
+    assert use_case._state_machine.status == DeviceStatus.STREAMING
+    status_readings = [r for r in use_case._sink.published if isinstance(r, DeviceStatusReading)]
+    assert [r.status for r in status_readings] == [DeviceStatus.STREAMING]
+
+
+@pytest.mark.unit
 async def test_handle_control_set_playback_speed():
     use_case = make_use_case()
     result = await use_case.handle_control(SetPlaybackSpeedCommand(multiplier=60.0))
