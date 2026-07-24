@@ -1,21 +1,15 @@
 /**
  * WearableClient — the SDK's public facade (docs/12_Technical_PRD_SDK.md §3).
- * Orchestrates a Transport (./ports.js) and the protocol codec
- * (../domain/protocol.js) into the event-based API a consumer actually
- * wants; never touches a WebSocket or any transport detail directly. This
- * is the SDK's "application" layer.
+ * Orchestrates a Transport (./ports.js) into the event-based API a
+ * consumer actually wants; never touches a WebSocket, a wire byte, or any
+ * transport detail directly — the Transport implementation (adapters/)
+ * owns all of that, including protocol encode/decode. This is the SDK's
+ * "application" layer.
  */
-import { decode, encodeOtaStub, encodeRequestSync, encodeSetPlaybackSpeed } from '../domain/protocol.js'
 import { TimeoutError } from '../errors.js'
 
 const CONTROL_RESPONSE_TIMEOUT_MS = 3000
 const SEQ_MODULUS = 65536 // matches the wire's u16 seq field
-
-const CONTROL_ENCODERS = {
-  setPlaybackSpeed: (params) => encodeSetPlaybackSpeed(params.multiplier),
-  requestSync: () => encodeRequestSync(),
-  otaStub: (params) => encodeOtaStub(params.version),
-}
 
 export class WearableClient {
   constructor({ transport } = {}) {
@@ -27,7 +21,7 @@ export class WearableClient {
     this._lastSeq = {} // per reading-type gap tracking, e.g. { heartRate: 5 }
     this._pendingControl = null // { resolve, reject, timer } — one in-flight command at a time
 
-    this._transport.onNotification((bytes) => this._handleNotification(bytes))
+    this._transport.onNotification((reading) => this._handleNotification(reading))
     this._transport.onDisconnect(() => this._emit('disconnected'))
   }
 
@@ -48,18 +42,13 @@ export class WearableClient {
   }
 
   /**
-   * Encodes and writes a Control Point command, resolving with the
-   * device's response. Only one command is ever in flight at a time for
-   * this POC, so a response is assumed to belong to whichever command is
-   * currently pending rather than being matched by opcode.
+   * Sends a Control Point command by name through the transport,
+   * resolving with the device's response. Only one command is ever in
+   * flight at a time for this POC, so a response is assumed to belong to
+   * whichever command is currently pending rather than being matched by
+   * opcode.
    */
   async sendControl(commandName, params = {}) {
-    const encode = CONTROL_ENCODERS[commandName]
-    if (!encode) {
-      throw new Error(`unknown control command: ${commandName}`)
-    }
-    const bytes = encode(params)
-
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this._pendingControl = null
@@ -67,7 +56,7 @@ export class WearableClient {
       }, CONTROL_RESPONSE_TIMEOUT_MS)
 
       this._pendingControl = { resolve, reject, timer }
-      this._transport.write(bytes).catch((err) => {
+      this._transport.write({ name: commandName, params }).catch((err) => {
         clearTimeout(timer)
         this._pendingControl = null
         reject(err)
@@ -75,14 +64,7 @@ export class WearableClient {
     })
   }
 
-  _handleNotification(bytes) {
-    let reading
-    try {
-      reading = decode(bytes)
-    } catch {
-      return // malformed frame: nothing sensible to emit — dropped, same as a lost BLE packet
-    }
-
+  _handleNotification(reading) {
     if (reading.type === 'controlResponse') {
       this._resolvePendingControl(reading)
       return

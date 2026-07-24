@@ -6,14 +6,20 @@
  * phone SDK are two independent implementations of one spec, not one
  * codebase — this is that split, just with Python standing in for C.
  *
- * Pure — no I/O, no transport, no WebSocket. This is the SDK's "domain"
- * (docs/12_Technical_PRD_SDK.md §2).
+ * This is the SDK's adapter: it translates raw bytes into the shapes
+ * domain/models.js defines, the same relationship gatt_codec.py has with
+ * domain/models.py on the firmware side. Pure — no I/O, no transport, no
+ * WebSocket — but "no side effects" doesn't make it domain; the reason
+ * this file would ever need to change is "the wire format changed," not
+ * "a business rule changed," which is what puts it here instead.
  *
- * `ts` on every decoded reading is stamped here at decode time (`Date.now()`),
- * not carried on the wire — the GATT profile (docs/03 §4.1) never encodes a
- * timestamp, matching real BLE (a phone timestamps on arrival; it doesn't
- * trust a device wall-clock it can't verify).
+ * `ts` is not stamped here — the GATT profile (docs/03 §4.1) never
+ * encodes a timestamp, matching real BLE (a phone timestamps on arrival;
+ * it doesn't trust a device wall-clock it can't verify). That stamping
+ * happens in application/WearableClient.js at the point a decoded
+ * reading is about to be emitted, not during wire translation.
  */
+import { heartRateReading, batteryLevelReading, stepCountReading, statusChangeReading } from '../domain/models.js'
 import { PayloadTooLargeError, ProtocolDecodeError } from '../errors.js'
 
 export const CHARACTERISTIC_HEART_RATE = 0x01
@@ -49,23 +55,17 @@ const LENGTH_PREFIX_SIZE = 1
 
 function decodeHeartRate(view) {
   // payload: flags(u8, ignored — always 0 in v1) + value(u8) + seq(u16 LE)
-  return { type: 'heartRate', bpm: view.getUint8(1), seq: view.getUint16(2, true) }
+  return heartRateReading(view.getUint8(1), view.getUint16(2, true))
 }
 
 function decodeBatteryLevel(view) {
   // payload: percent(u8) + seq(u16 LE)
-  const percent = view.getUint8(0)
-  return { type: 'batteryLevel', percent, isLow: percent <= 15, seq: view.getUint16(1, true) }
+  return batteryLevelReading(view.getUint8(0), view.getUint16(1, true))
 }
 
 function decodeStepCount(view) {
   // payload: cumulative(u32 LE) + delta(i16 LE) + seq(u16 LE)
-  return {
-    type: 'stepCount',
-    cumulative: view.getUint32(0, true),
-    delta: view.getInt16(4, true),
-    seq: view.getUint16(6, true),
-  }
+  return stepCountReading(view.getUint32(0, true), view.getInt16(4, true), view.getUint16(6, true))
 }
 
 function decodeDeviceStatus(view) {
@@ -75,7 +75,7 @@ function decodeDeviceStatus(view) {
   if (status === undefined) {
     throw new ProtocolDecodeError(`unknown device status code: ${code}`)
   }
-  return { type: 'statusChange', status, seq: view.getUint16(1, true) }
+  return statusChangeReading(status, view.getUint16(1, true))
 }
 
 function decodeControlResponse(view, payloadLength) {

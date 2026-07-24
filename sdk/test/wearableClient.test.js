@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import { WearableClient } from '../src/application/WearableClient.js'
-import { CHARACTERISTIC_CONTROL_POINT, CHARACTERISTIC_HEART_RATE, OPCODE_SET_PLAYBACK_SPEED } from '../src/domain/protocol.js'
+import { CHARACTERISTIC_CONTROL_POINT, CHARACTERISTIC_HEART_RATE, OPCODE_SET_PLAYBACK_SPEED, decode } from '../src/adapters/protocol.js'
 import { TimeoutError } from '../src/errors.js'
 
 /** A fake Transport (../src/application/ports.js) — no real socket, so
- * WearableClient's orchestration can be tested in isolation. */
+ * WearableClient's orchestration can be tested in isolation. Per the port
+ * contract, a Transport hands WearableClient decoded readings and takes
+ * semantic ControlCommands, never raw bytes — this fake decodes test
+ * fixtures itself (dropping malformed ones) to behave exactly like the
+ * real MockTransport would, so tests can still build fixtures as raw
+ * wire frames without WearableClient ever seeing one. */
 function createFakeTransport() {
   let notificationCallback = null
   let disconnectCallback = null
@@ -16,8 +21,8 @@ function createFakeTransport() {
       connectedWith.push(deviceId)
     },
     async disconnect() {},
-    async write(bytes) {
-      written.push(bytes)
+    async write(command) {
+      written.push(command)
     },
     onNotification(cb) {
       notificationCallback = cb
@@ -31,7 +36,15 @@ function createFakeTransport() {
     transport,
     written,
     connectedWith,
-    emitNotification: (bytes) => notificationCallback(bytes),
+    emitNotification: (bytes) => {
+      let reading
+      try {
+        reading = decode(bytes)
+      } catch {
+        return // matches MockTransport: a malformed frame never reaches WearableClient
+      }
+      notificationCallback(reading)
+    },
     emitDisconnect: () => disconnectCallback(),
   }
 }

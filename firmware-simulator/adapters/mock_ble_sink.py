@@ -13,8 +13,7 @@ import logging
 import websockets
 
 from adapters import gatt_codec
-from application.ports import Reading
-from application.sampling import SamplingUseCase
+from application.ports import ConnectionEvents, Reading
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +38,7 @@ class MockBleReadingsSink:
                 stale.add(client)
         self._clients -= stale
 
-    def make_handler(self, use_case: SamplingUseCase):
+    def make_handler(self, use_case: ConnectionEvents):
         async def handler(websocket) -> None:
             self._clients.add(websocket)
             # Called for every new client, not just the first: each joiner
@@ -60,7 +59,7 @@ class MockBleReadingsSink:
 
         return handler
 
-    async def _handle_inbound(self, websocket, use_case: SamplingUseCase, message) -> None:
+    async def _handle_inbound(self, websocket, use_case: ConnectionEvents, message) -> None:
         if not isinstance(message, (bytes, bytearray)) or len(message) < 1:
             return
         characteristic_id, opcode_and_params = message[0], message[1:]

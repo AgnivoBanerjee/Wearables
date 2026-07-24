@@ -14,7 +14,7 @@ import {
   encodeOtaStub,
   encodeRequestSync,
   encodeSetPlaybackSpeed,
-} from '../src/domain/protocol.js'
+} from '../src/adapters/protocol.js'
 import { PayloadTooLargeError, ProtocolDecodeError } from '../src/errors.js'
 
 function frame(characteristicId, ...bytes) {
