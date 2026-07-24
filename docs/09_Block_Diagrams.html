@@ -266,6 +266,7 @@ flowchart LR
       <h2 class="section-title"><span class="num">02</span>Firmware simulator — internal blocks</h2>
       <p><strong>Updated 2026-07-22 (M3.1):</strong> the wire contract is now the real GATT profile (<code>docs/03</code> §4) — binary frames via <code>gatt_codec.py</code>, not JSON — and the Control Point write path is real (was a no-op through M1/M2).</p>
       <p><strong>Updated 2026-07-24:</strong> <code>mock_ble_sink.py</code> used to import <code>SamplingUseCase</code> concretely to call <code>on_client_connected</code>/<code>on_client_disconnected</code>/<code>handle_control</code> — an adapter depending on a concrete application class instead of a port, the same class of gap fixed twice before in the companion app, just running in the reverse direction (adapter → application instead of application → adapter). Fixed by adding a <code>ConnectionEvents</code> port; <code>SamplingUseCase</code> satisfies it structurally (no inheritance needed, per <code>Protocol</code>), and the adapter now type-hints against the port.</p>
+      <p><strong>Updated 2026-07-24 (later the same day):</strong> added <code>SetActivityModeCommand</code> (opcode <code>0x04</code>) — the live demo control panel's Workout/Rest/Sleep buttons. <code>handle_control</code> calls <code>WaveformGenerator.set_forced_mode(mode)</code> directly, overriding the natural probabilistic activity epochs; <code>StepCadenceModel</code> needed no changes at all, since it already reads <code>waveform.is_active</code> externally.</p>
     </section>
 
     <section id="s2b" class="wide" style="margin-top:-2rem;">
@@ -280,9 +281,9 @@ flowchart TB
     classDef port fill:#F2F2F2,stroke:#9A9A9A,color:#444444,stroke-dasharray: 3 3
 
     subgraph Domain
-        WGA["Waveform Generator&lt;br/&gt;(HR + step models)"]
+        WGA["Waveform Generator&lt;br/&gt;(HR + step models,&lt;br/&gt;+ set_forced_mode for demo control)"]
         SMA["State Machine&lt;br/&gt;(idle/advertising/connected/streaming)"]
-        CTL["Control commands&lt;br/&gt;(SetPlaybackSpeed/RequestSync/OtaStub)"]
+        CTL["Control commands&lt;br/&gt;(SetPlaybackSpeed/RequestSync/&lt;br/&gt;OtaStub/SetActivityMode)"]
     end
     subgraph Application
         SUC["Sampling Use Case&lt;br/&gt;(ticks domain on schedule,&lt;br/&gt;stamps per-characteristic seq,&lt;br/&gt;emits DeviceStatusReading on transitions)"]
@@ -303,6 +304,7 @@ flowchart TB
     WGA --&gt; SUC
     SMA --&gt; SUC
     CTL --&gt; HC
+    HC -->|"set_forced_mode(mode)"| WGA
     SUC --&gt; P1
     SUC --&gt; P2
     HC -.->|implements| P3
@@ -639,6 +641,7 @@ flowchart TB
       <p style="max-width:var(--measure);">Folder names below are <code>sdk/src/</code>'s actual layout — <code>domain</code>/<code>application</code>/<code>adapters</code>, the same convention as <code>backend/</code> and <code>firmware-simulator/</code>, not the <code>protocol/</code>/<code>client/</code>/<code>transport/</code> names floated before the SDK was actually built.</p>
       <p style="max-width:var(--measure);"><strong>Updated 2026-07-24:</strong> Agnivo spotted that <code>domain/protocol.js</code> was doing the same job as <code>firmware-simulator/adapters/gatt_codec.py</code> — wire-format encode/decode — while being classified <code>domain/</code> here and <code>adapters/</code> there. Fixed in two steps: (1) added <code>domain/models.js</code>, mirroring <code>firmware-simulator/domain/models.py</code> — plain factory functions defining what a decoded reading <em>means</em>, with no wire-format knowledge; (2) moved the byte-packing logic to <code>adapters/protocol.js</code>, which now constructs <code>domain/models.js</code>'s shapes from bytes instead of inventing them inline.</p>
       <p style="max-width:var(--measure);">That move surfaced a second, sharper issue: <code>WearableClient</code> (application) called <code>decode()</code>/<code>encode*()</code> directly, which was fine while <code>protocol.js</code> was <code>domain/</code> but became application importing a concrete adapter module the moment it moved to <code>adapters/</code> — the same class of violation just fixed in <code>mock_ble_sink.py</code>, running in the opposite direction. Fixed by pushing wire-format translation entirely into <code>MockTransport.js</code>: the <code>Transport</code> port now exchanges decoded reading objects and semantic <code>ControlCommand</code>s, never raw bytes.</p>
+      <p style="max-width:var(--measure);"><strong>Updated 2026-07-24 (later the same day):</strong> added <code>encodeSetActivityMode</code> (opcode <code>0x04</code>), mirroring the firmware's new <code>SetActivityModeCommand</code> byte-for-byte — the live demo control panel's Workout/Rest/Sleep buttons call <code>client.sendControl('setActivityMode', { mode })</code>, routed by <code>MockTransport.js</code>'s <code>CONTROL_ENCODERS</code> map; <code>WearableClient</code> needed no changes.</p>
       <figure class="diagram">
         <div class="mermaid-card">
 <pre class="mermaid">
@@ -655,7 +658,7 @@ flowchart TB
     end
     subgraph "adapters/protocol.js"
         DEC["decode(frame) → constructs a domain/models.js shape"]
-        ENC["encodeSetPlaybackSpeed / encodeRequestSync /&lt;br/&gt;encodeOtaStub → bytes"]
+        ENC["encodeSetPlaybackSpeed / encodeRequestSync /&lt;br/&gt;encodeOtaStub / encodeSetActivityMode → bytes"]
     end
     subgraph "adapters/MockTransport.js"
         MT["MockTransport (v1)&lt;br/&gt;owns the WebSocket + reconnect backoff&lt;br/&gt;+ calls decode/encode — bytes never leave this file"]

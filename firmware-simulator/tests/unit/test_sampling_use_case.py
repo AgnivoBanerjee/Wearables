@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import pytest
 
 from application.sampling import SamplingUseCase
-from domain.control import OtaStubCommand, RequestSyncCommand, SetPlaybackSpeedCommand
+from domain.control import OtaStubCommand, RequestSyncCommand, SetActivityModeCommand, SetPlaybackSpeedCommand
 from domain.models import DeviceStatus, DeviceStatusReading, HeartRateReading
 from domain.state_machine import ConnectionStateMachine
 from domain.waveform import StepCadenceModel, WaveformGenerator
@@ -142,3 +142,12 @@ async def test_handle_control_ota_stub_reports_success():
     result = await use_case.handle_control(OtaStubCommand(version="1.2.3"))
     assert result.success
     assert result.message == "updated"
+
+
+@pytest.mark.unit
+async def test_handle_control_set_activity_mode_forces_the_waveform():
+    use_case = make_use_case()
+    result = await use_case.handle_control(SetActivityModeCommand(mode="workout"))
+    assert result.success
+    assert result.message == "mode=workout"
+    assert use_case._waveform.is_active is True

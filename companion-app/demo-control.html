@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%9B%EF%B8%8F%3C/text%3E%3C/svg%3E" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Demo Control — Pulse</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #0b0e14;
+        --panel: #12161f;
+        --panel-2: #171c27;
+        --border: #232a38;
+        --text: #c7cdd9;
+        --text-h: #f3f5f8;
+        --text-dim: #6b7386;
+
+        --console: #4f8fff;
+        --console-bg: rgba(79, 143, 255, 0.12);
+        --good: #34d399;
+        --good-bg: rgba(52, 211, 153, 0.12);
+        --warn: #f5a623;
+
+        --workout: #ff5d5d;
+        --workout-bg: rgba(255, 93, 93, 0.14);
+        --rest: #2fd8c4;
+        --rest-bg: rgba(47, 216, 196, 0.14);
+        --sleep: #9b8cf2;
+        --sleep-bg: rgba(155, 140, 242, 0.14);
+
+        --font-display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+        --font-sans: 'IBM Plex Sans', system-ui, 'Segoe UI', sans-serif;
+        --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', monospace;
+        --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.001ms !important;
+          transition-duration: 0.001ms !important;
+        }
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        background-image: radial-gradient(ellipse 70% 40% at 50% -5%, rgba(79, 143, 255, 0.08), transparent 70%);
+        color: var(--text);
+        font-family: var(--font-sans);
+        font-size: 15px;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+        display: flex;
+        justify-content: center;
+        padding: 40px 24px;
+      }
+
+      .stage {
+        display: flex;
+        gap: 32px;
+        align-items: flex-start;
+        max-width: 900px;
+        width: 100%;
+      }
+
+      /* ---------- phone frame (matches the Pulse app's own chrome) ---------- */
+
+      .phone-column {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .phone-frame {
+        width: 400px;
+        max-width: 100%;
+        height: 800px;
+        background: #05070a;
+        border: 1px solid var(--border);
+        border-radius: 32px;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.03), 0 40px 80px -30px rgba(0, 0, 0, 0.8);
+        overflow: hidden;
+        position: relative;
+      }
+
+      .phone-frame iframe {
+        width: 100%;
+        height: 100%;
+        border: none;
+        display: block;
+        background: #05070a;
+      }
+
+      .phone-label {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-dim);
+      }
+
+      /* ---------- console sidebar ---------- */
+
+      .console {
+        width: 340px;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .console-header .eyebrow {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--console);
+        margin: 0 0 4px;
+      }
+
+      .console-header h1 {
+        font-family: var(--font-display);
+        font-size: 24px;
+        font-weight: 600;
+        color: var(--text-h);
+        margin: 0;
+      }
+
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--text-dim);
+        background: var(--panel);
+        border: 1px solid var(--border);
+        padding: 7px 14px 7px 11px;
+        border-radius: 999px;
+        width: fit-content;
+      }
+
+      .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--text-dim);
+        flex-shrink: 0;
+      }
+
+      .status-pill.connected {
+        color: var(--text-h);
+      }
+      .status-pill.connected .status-dot {
+        background: var(--good);
+        animation: pulse-dot 2s ease-out infinite;
+      }
+      .status-pill.connecting .status-dot {
+        background: var(--warn);
+        animation: blink-dot 1s ease-in-out infinite;
+      }
+      .status-pill.error .status-dot {
+        background: var(--workout);
+      }
+
+      @keyframes pulse-dot {
+        0% {
+          box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.5);
+        }
+        100% {
+          box-shadow: 0 0 0 7px transparent;
+        }
+      }
+      @keyframes blink-dot {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.35;
+        }
+      }
+
+      button {
+        font-family: var(--font-sans);
+        cursor: pointer;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        color: var(--text-h);
+        transition: transform 0.15s var(--ease-out), border-color 0.15s, background 0.15s;
+      }
+      button:active {
+        transform: scale(0.98);
+      }
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+      }
+
+      .btn-primary {
+        width: 100%;
+        padding: 16px 20px;
+        border-radius: 14px;
+        font-size: 16px;
+        font-weight: 600;
+        background: var(--console);
+        border-color: var(--console);
+        color: #061020;
+      }
+      .btn-primary:not(:disabled):hover {
+        filter: brightness(1.08);
+      }
+
+      .section-label {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--text-dim);
+        margin: 4px 0 0;
+      }
+
+      .activity-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .activity-btn {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 14px 16px;
+        border-radius: 14px;
+        text-align: left;
+      }
+
+      .activity-icon {
+        flex-shrink: 0;
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .activity-btn[data-mode='workout'] .activity-icon {
+        background: var(--workout-bg);
+        color: var(--workout);
+      }
+      .activity-btn[data-mode='rest'] .activity-icon {
+        background: var(--rest-bg);
+        color: var(--rest);
+      }
+      .activity-btn[data-mode='sleep'] .activity-icon {
+        background: var(--sleep-bg);
+        color: var(--sleep);
+      }
+
+      .activity-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+      .activity-title {
+        font-family: var(--font-display);
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--text-h);
+      }
+      .activity-sub {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--text-dim);
+      }
+
+      .activity-btn.active[data-mode='workout'] {
+        border-color: var(--workout);
+        background: var(--workout-bg);
+      }
+      .activity-btn.active[data-mode='rest'] {
+        border-color: var(--rest);
+        background: var(--rest-bg);
+      }
+      .activity-btn.active[data-mode='sleep'] {
+        border-color: var(--sleep);
+        background: var(--sleep-bg);
+      }
+
+      .console-log {
+        margin-top: auto;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        color: var(--text-dim);
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 10px 12px;
+        min-height: 20px;
+        word-break: break-word;
+      }
+      .console-log .ok {
+        color: var(--good);
+      }
+      .console-log .err {
+        color: var(--workout);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="phone-column">
+        <span class="phone-label">Companion app — live</span>
+        <div class="phone-frame">
+          <iframe id="app-frame" src="/" title="Pulse companion app"></iframe>
+        </div>
+      </div>
+
+      <div class="console">
+        <div class="console-header">
+          <p class="eyebrow">Demo Control</p>
+          <h1>Operator Console</h1>
+        </div>
+
+        <span id="status-pill" class="status-pill">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="status-label">Not connected</span>
+        </span>
+
+        <button id="demo-start" class="btn-primary" type="button">Demo Start</button>
+
+        <p class="section-label">Activities</p>
+        <div class="activity-grid">
+          <button class="activity-btn" data-mode="workout" type="button" disabled>
+            <span class="activity-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <polyline
+                  points="2,14 6,5 9,19 12,3 15,17 18,7 22,12"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+            <span class="activity-copy">
+              <span class="activity-title">Workout</span>
+              <span class="activity-sub">HR ramps up, steps resume</span>
+            </span>
+          </button>
+
+          <button class="activity-btn" data-mode="rest" type="button" disabled>
+            <span class="activity-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <polyline
+                  points="2,13 6,10 10,15 14,10 18,15 22,12"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+            <span class="activity-copy">
+              <span class="activity-title">Rest</span>
+              <span class="activity-sub">calm baseline, steps stop</span>
+            </span>
+          </button>
+
+          <button class="activity-btn" data-mode="sleep" type="button" disabled>
+            <span class="activity-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <polyline
+                  points="2,12 9,12 11,13 13,12 22,12"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+            <span class="activity-copy">
+              <span class="activity-title">Sleep</span>
+              <span class="activity-sub">low flat HR, no steps</span>
+            </span>
+          </button>
+        </div>
+
+        <div id="console-log" class="console-log">Click Demo Start to connect.</div>
+      </div>
+    </div>
+
+    <script type="module">
+      import { WearableClient, createMockTransport } from '@wearables-poc/sdk'
+
+      // Same config the app itself uses (delivery/App.jsx) — reads the same
+      // .env so both stay pointed at the same simulator without duplicating
+      // config in two places.
+      const simulatorUrl = import.meta.env.VITE_SIMULATOR_WS_URL || 'ws://localhost:8765'
+      const deviceId = import.meta.env.VITE_SIM_DEVICE_ID || 'sim-device-001'
+
+      const statusPill = document.getElementById('status-pill')
+      const statusLabel = document.getElementById('status-label')
+      const demoStartBtn = document.getElementById('demo-start')
+      const activityButtons = Array.from(document.querySelectorAll('.activity-btn'))
+      const logEl = document.getElementById('console-log')
+      const appFrame = document.getElementById('app-frame')
+
+      let client = null
+
+      function setStatus(state, label) {
+        statusPill.className = `status-pill ${state}`
+        statusLabel.textContent = label
+        activityButtons.forEach((btn) => {
+          btn.disabled = state !== 'connected'
+        })
+      }
+
+      function log(message, kind) {
+        const cls = kind === 'ok' ? 'ok' : kind === 'err' ? 'err' : ''
+        logEl.innerHTML = cls ? `<span class="${cls}">${message}</span>` : message
+      }
+
+      async function connect() {
+        setStatus('connecting', 'Connecting…')
+        client = new WearableClient({ transport: createMockTransport({ url: simulatorUrl }) })
+        client.on('disconnected', () => setStatus('error', 'Disconnected'))
+        try {
+          await client.connect(deviceId)
+          setStatus('connected', `Connected — ${deviceId}`)
+          log('Ready. Pick an activity to send a live Control Point command.')
+        } catch (err) {
+          setStatus('error', 'Connection failed')
+          log(err.message || String(err), 'err')
+        }
+      }
+
+      demoStartBtn.addEventListener('click', () => {
+        appFrame.src = 'about:blank'
+        requestAnimationFrame(() => {
+          appFrame.src = '/'
+        })
+        connect()
+      })
+
+      activityButtons.forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (!client) return
+          const mode = btn.dataset.mode
+          btn.disabled = true
+          try {
+            const result = await client.sendControl('setActivityMode', { mode })
+            activityButtons.forEach((b) => b.classList.toggle('active', b === btn))
+            log(`${result.message} ✓`, 'ok')
+          } catch (err) {
+            log(err.message || String(err), 'err')
+          } finally {
+            btn.disabled = false
+          }
+        })
+      })
+    </script>
+  </body>
+</html>

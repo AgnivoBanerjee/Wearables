@@ -54,12 +54,14 @@ flowchart LR
 
 **Updated 2026-07-24:** `mock_ble_sink.py` used to import `SamplingUseCase` concretely to call `on_client_connected`/`on_client_disconnected`/`handle_control` — an adapter depending on a concrete application class instead of a port, the same class of gap fixed twice before in the companion app, just running in the reverse direction (adapter → application instead of application → adapter). Fixed by adding a `ConnectionEvents` port; `SamplingUseCase` satisfies it structurally (no inheritance needed, per `Protocol`), and the adapter now type-hints against the port. Diagram below corrected to show both port directions and the real call direction (adapter calls *into* `handle_control` through the port, not the other way around — the old diagram had this backwards too).
 
+**Updated 2026-07-24 (later the same day):** added `SetActivityModeCommand` (opcode `0x04`) — the live demo control panel's Workout/Rest/Sleep buttons. `handle_control` calls `WaveformGenerator.set_forced_mode(mode)` directly, overriding the natural probabilistic activity epochs; `StepCadenceModel` needed no changes at all, since it already reads `waveform.is_active` externally.
+
 ```mermaid
 flowchart TB
     subgraph Domain
-        WGA["Waveform Generator<br/>(HR + step models)"]
+        WGA["Waveform Generator<br/>(HR + step models,<br/>+ set_forced_mode for demo control)"]
         SMA["State Machine<br/>(idle/advertising/connected/streaming)"]
-        CTL["Control commands<br/>(SetPlaybackSpeed/RequestSync/OtaStub)"]
+        CTL["Control commands<br/>(SetPlaybackSpeed/RequestSync/<br/>OtaStub/SetActivityMode)"]
     end
     subgraph Application
         SUC["Sampling Use Case<br/>(ticks domain on schedule,<br/>stamps per-characteristic seq,<br/>emits DeviceStatusReading on transitions)"]
@@ -80,6 +82,7 @@ flowchart TB
     WGA --> SUC
     SMA --> SUC
     CTL --> HC
+    HC -->|"set_forced_mode(mode)"| WGA
     SUC --> P1
     SUC --> P2
     HC -.->|implements| P3
@@ -320,6 +323,8 @@ Folder names below are `sdk/src/`'s actual layout — `domain`/`application`/`ad
 
 That move surfaced a second, sharper issue: `WearableClient` (application) called `decode()`/`encode*()` directly, which was fine while `protocol.js` was `domain/` (application depending on domain is normal) but became application importing a concrete adapter module the moment it moved to `adapters/` — the same class of violation just fixed in `mock_ble_sink.py`, running in the opposite direction. Fixed by pushing wire-format translation entirely into `MockTransport.js`: the `Transport` port now exchanges decoded reading objects and semantic `ControlCommand`s (`{name, params}`), never raw bytes — `WearableClient` doesn't import `protocol.js` or `models.js` at all anymore. This mirrors `mock_ble_sink.py` exactly: the adapter decodes a Control Point write into a domain command *before* calling into the use case; the use case never touches a byte.
 
+**Updated 2026-07-24 (later the same day):** added `encodeSetActivityMode` (opcode `0x04`), mirroring the firmware's new `SetActivityModeCommand` byte-for-byte — the live demo control panel's Workout/Rest/Sleep buttons call `client.sendControl('setActivityMode', { mode })`, which `MockTransport.js`'s `CONTROL_ENCODERS` map routes to this function; `WearableClient` itself needed no changes, since `sendControl` already forwards `{name, params}` generically.
+
 ```mermaid
 flowchart TB
     subgraph "domain/models.js"
@@ -327,7 +332,7 @@ flowchart TB
     end
     subgraph "adapters/protocol.js"
         DEC["decode(frame) → constructs a domain/models.js shape"]
-        ENC["encodeSetPlaybackSpeed / encodeRequestSync /<br/>encodeOtaStub → bytes"]
+        ENC["encodeSetPlaybackSpeed / encodeRequestSync /<br/>encodeOtaStub / encodeSetActivityMode → bytes"]
     end
     subgraph "adapters/MockTransport.js"
         MT["MockTransport (v1)<br/>owns the WebSocket + reconnect backoff<br/>+ calls decode/encode — bytes never leave this file"]

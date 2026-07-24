@@ -45,6 +45,13 @@ const STATUS_NAMES = {
 export const OPCODE_SET_PLAYBACK_SPEED = 0x01
 export const OPCODE_REQUEST_SYNC = 0x02
 export const OPCODE_OTA_STUB = 0x03
+export const OPCODE_SET_ACTIVITY_MODE = 0x04
+
+// Single-byte mode enum for the live demo control panel's Workout/Rest/
+// Sleep buttons — same convention as STATUS_NAMES above, and must match
+// gatt_codec.py's _ACTIVITY_MODE_CODES exactly (independent implementation
+// of the same spec, not shared code).
+const ACTIVITY_MODE_CODES = { rest: 0, workout: 1, sleep: 2 }
 
 const RESULT_OK = 0x00
 
@@ -177,4 +184,12 @@ export function encodeOtaStub(version) {
   params[0] = versionBytes.length
   params.set(versionBytes, LENGTH_PREFIX_SIZE)
   return encodeControlWrite(OPCODE_OTA_STUB, params)
+}
+
+export function encodeSetActivityMode(mode) {
+  const code = ACTIVITY_MODE_CODES[mode]
+  if (code === undefined) {
+    throw new RangeError(`unknown activity mode: ${mode}`)
+  }
+  return encodeControlWrite(OPCODE_SET_ACTIVITY_MODE, new Uint8Array([code]))
 }

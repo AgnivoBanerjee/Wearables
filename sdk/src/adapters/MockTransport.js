@@ -12,7 +12,13 @@
  * here, the same as a lost BLE packet — WearableClient never sees it and
  * never sees a raw byte in either direction.
  */
-import { decode, encodeOtaStub, encodeRequestSync, encodeSetPlaybackSpeed } from './protocol.js'
+import {
+  decode,
+  encodeOtaStub,
+  encodeRequestSync,
+  encodeSetActivityMode,
+  encodeSetPlaybackSpeed,
+} from './protocol.js'
 import { ConnectionError, TimeoutError } from '../errors.js'
 
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 5000]
@@ -22,6 +28,7 @@ const CONTROL_ENCODERS = {
   setPlaybackSpeed: (params) => encodeSetPlaybackSpeed(params.multiplier),
   requestSync: () => encodeRequestSync(),
   otaStub: (params) => encodeOtaStub(params.version),
+  setActivityMode: (params) => encodeSetActivityMode(params.mode),
 }
 
 /** @returns {import('../application/ports').Transport} */

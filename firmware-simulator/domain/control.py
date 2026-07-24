@@ -24,6 +24,15 @@ class OtaStubCommand:
 
 
 @dataclass(frozen=True)
+class SetActivityModeCommand:
+    """Forces the waveform generator into an explicit demo mode
+    ("workout"/"rest"/"sleep") instead of its natural probabilistic
+    activity epochs — the live demo control panel's Activity buttons."""
+
+    mode: str
+
+
+@dataclass(frozen=True)
 class ControlResult:
     success: bool
     message: str

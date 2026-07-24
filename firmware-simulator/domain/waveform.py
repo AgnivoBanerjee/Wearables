@@ -21,12 +21,14 @@ class WaveformGenerator:
     baseline_max: int = 75
     activity_peak: int = 150
     activity_chance_per_tick: float = 0.01
+    sleep_hr: int = 52
     _rng: random.Random = field(init=False, repr=False)
     _baseline: float = field(init=False)
     _current: float = field(init=False)
     _in_activity: bool = field(init=False, default=False)
     _activity_elapsed: float = field(init=False, default=0.0)
     _activity_duration: float = field(init=False, default=0.0)
+    _forced_mode: str | None = field(init=False, repr=False, default=None)
 
     def __post_init__(self) -> None:
         self._rng = random.Random(self.seed)
@@ -37,23 +39,52 @@ class WaveformGenerator:
     def is_active(self) -> bool:
         return self._in_activity
 
-    def tick(self, elapsed_seconds: float) -> int:
-        if not self._in_activity and self._rng.random() < self.activity_chance_per_tick:
+    def set_forced_mode(self, mode: str | None) -> None:
+        """Overrides the natural probabilistic activity epochs with an
+        explicit demo-control mode ("workout"/"rest"/"sleep"), or clears
+        the override (None) to resume natural behavior. Driven by the
+        Control Point (SetActivityModeCommand) for the live demo control
+        panel — not part of the natural sensor simulation."""
+        self._forced_mode = mode
+        if mode == "workout":
             self._in_activity = True
-            self._activity_elapsed = 0.0
-            self._activity_duration = self._rng.uniform(30.0, 90.0)
-
-        if self._in_activity:
-            self._activity_elapsed += elapsed_seconds
-            progress = self._activity_elapsed / self._activity_duration
-            if progress >= 1.0:
-                self._in_activity = False
-                target = self._baseline
-            else:
-                ramp = progress * 2 if progress < 0.5 else (1 - progress) * 2
-                target = self._baseline + ramp * (self.activity_peak - self._baseline)
         else:
+            # rest, sleep, or clearing back to natural (None): none of these
+            # are mid-epoch, so reset cleanly rather than leaving stale
+            # _in_activity/_activity_elapsed from whatever came before —
+            # otherwise clearing out of a forced workout would leave the
+            # natural branch computing progress against a stale (possibly
+            # zero) _activity_duration.
+            self._in_activity = False
+            self._activity_elapsed = 0.0
+
+    def tick(self, elapsed_seconds: float) -> int:
+        if self._forced_mode == "workout":
+            self._in_activity = True
+            target = self.activity_peak
+        elif self._forced_mode == "rest":
+            self._in_activity = False
             target = self._baseline
+        elif self._forced_mode == "sleep":
+            self._in_activity = False
+            target = self.sleep_hr
+        else:
+            if not self._in_activity and self._rng.random() < self.activity_chance_per_tick:
+                self._in_activity = True
+                self._activity_elapsed = 0.0
+                self._activity_duration = self._rng.uniform(30.0, 90.0)
+
+            if self._in_activity:
+                self._activity_elapsed += elapsed_seconds
+                progress = self._activity_elapsed / self._activity_duration
+                if progress >= 1.0:
+                    self._in_activity = False
+                    target = self._baseline
+                else:
+                    ramp = progress * 2 if progress < 0.5 else (1 - progress) * 2
+                    target = self._baseline + ramp * (self.activity_peak - self._baseline)
+            else:
+                target = self._baseline
 
         jitter = self._rng.uniform(-1.5, 1.5)
         self._current += (target - self._current) * 0.3 + jitter

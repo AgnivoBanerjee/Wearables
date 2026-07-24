@@ -8,11 +8,13 @@ import {
   MTU,
   OPCODE_OTA_STUB,
   OPCODE_REQUEST_SYNC,
+  OPCODE_SET_ACTIVITY_MODE,
   OPCODE_SET_PLAYBACK_SPEED,
   decode,
   encodeControlWrite,
   encodeOtaStub,
   encodeRequestSync,
+  encodeSetActivityMode,
   encodeSetPlaybackSpeed,
 } from '../src/adapters/protocol.js'
 import { PayloadTooLargeError, ProtocolDecodeError } from '../src/errors.js'
@@ -123,5 +125,14 @@ describe('encode (control writes)', () => {
   it('rejects a payload that would exceed the MTU', () => {
     const hugeParams = new Uint8Array(MTU)
     expect(() => encodeControlWrite(OPCODE_OTA_STUB, hugeParams)).toThrow(PayloadTooLargeError)
+  })
+
+  it('encodes set-activity-mode as a single mode-code byte', () => {
+    const bytes = encodeSetActivityMode('workout')
+    expect(Array.from(bytes)).toEqual([CHARACTERISTIC_CONTROL_POINT, OPCODE_SET_ACTIVITY_MODE, 1])
+  })
+
+  it('rejects an unknown activity mode', () => {
+    expect(() => encodeSetActivityMode('nap')).toThrow(RangeError)
   })
 })

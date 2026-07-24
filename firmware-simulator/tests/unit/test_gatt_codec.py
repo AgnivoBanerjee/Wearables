@@ -100,6 +100,34 @@ def test_decode_control_write_rejects_empty_payload():
 
 
 @pytest.mark.unit
+def test_decode_control_write_set_activity_mode():
+    payload = bytes([gatt_codec.OPCODE_SET_ACTIVITY_MODE, 1])  # 1 = workout
+    command = gatt_codec.decode_control_write(payload)
+    assert command.mode == "workout"
+
+
+@pytest.mark.unit
+def test_decode_control_write_set_activity_mode_rest_and_sleep():
+    rest_payload = bytes([gatt_codec.OPCODE_SET_ACTIVITY_MODE, 0])
+    sleep_payload = bytes([gatt_codec.OPCODE_SET_ACTIVITY_MODE, 2])
+    assert gatt_codec.decode_control_write(rest_payload).mode == "rest"
+    assert gatt_codec.decode_control_write(sleep_payload).mode == "sleep"
+
+
+@pytest.mark.unit
+def test_decode_control_write_rejects_unknown_activity_mode_code():
+    payload = bytes([gatt_codec.OPCODE_SET_ACTIVITY_MODE, 0xFF])
+    with pytest.raises(gatt_codec.MalformedControlWriteError):
+        gatt_codec.decode_control_write(payload)
+
+
+@pytest.mark.unit
+def test_decode_control_write_rejects_truncated_activity_mode():
+    with pytest.raises(gatt_codec.MalformedControlWriteError):
+        gatt_codec.decode_control_write(bytes([gatt_codec.OPCODE_SET_ACTIVITY_MODE]))
+
+
+@pytest.mark.unit
 def test_encode_control_response_round_trips():
     response = gatt_codec.encode_control_response(
         gatt_codec.OPCODE_SET_PLAYBACK_SPEED, ControlResult(success=True, message="speed=60x")

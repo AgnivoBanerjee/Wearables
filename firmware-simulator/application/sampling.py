@@ -12,7 +12,13 @@ import logging
 
 from application.ports import ClockSource, ReadingsSink
 from domain.buffer import ReadingBuffer
-from domain.control import ControlResult, OtaStubCommand, RequestSyncCommand, SetPlaybackSpeedCommand
+from domain.control import (
+    ControlResult,
+    OtaStubCommand,
+    RequestSyncCommand,
+    SetActivityModeCommand,
+    SetPlaybackSpeedCommand,
+)
 from domain.models import (
     BatteryLevel,
     DeviceStatus,
@@ -146,5 +152,10 @@ class SamplingUseCase:
         if isinstance(command, OtaStubCommand):
             logger.info("ota_stub received version=%s (not implemented, stub)", command.version)
             return ControlResult(success=True, message="updated")
+
+        if isinstance(command, SetActivityModeCommand):
+            self._waveform.set_forced_mode(command.mode)
+            logger.info("activity mode -> %s", command.mode)
+            return ControlResult(success=True, message=f"mode={command.mode}")
 
         return ControlResult(success=False, message="unknown command")

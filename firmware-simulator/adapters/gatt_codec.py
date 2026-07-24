@@ -19,7 +19,13 @@ from __future__ import annotations
 
 import struct
 
-from domain.control import ControlResult, OtaStubCommand, RequestSyncCommand, SetPlaybackSpeedCommand
+from domain.control import (
+    ControlResult,
+    OtaStubCommand,
+    RequestSyncCommand,
+    SetActivityModeCommand,
+    SetPlaybackSpeedCommand,
+)
 from domain.models import BatteryLevel, DeviceStatus, DeviceStatusReading, HeartRateReading, StepReading
 
 CHARACTERISTIC_HEART_RATE = 0x01
@@ -45,9 +51,17 @@ _DEVICE_STATUS_CODES = {
 OPCODE_SET_PLAYBACK_SPEED = 0x01
 OPCODE_REQUEST_SYNC = 0x02
 OPCODE_OTA_STUB = 0x03
+OPCODE_SET_ACTIVITY_MODE = 0x04
 
 RESULT_OK = 0x00
 RESULT_ERROR = 0x01
+
+# Single-byte mode enum for SetActivityModeCommand — the live demo control
+# panel's Workout/Rest/Sleep buttons. Same "one byte, dict-mapped" wire
+# convention already used for DeviceStatus above.
+_ACTIVITY_MODE_CODES = {"rest": 0, "workout": 1, "sleep": 2}
+_ACTIVITY_MODE_BY_CODE = {code: mode for mode, code in _ACTIVITY_MODE_CODES.items()}
+ACTIVITY_MODE_SIZE = 1
 
 # Heart Rate Measurement (0x2A37) flags byte: bit0=0 selects the UINT8 value
 # format (fine since HR never exceeds 255 bpm); every optional bit (sensor
@@ -128,6 +142,15 @@ def decode_control_write(payload: bytes):
         if len(version_bytes) < length:
             raise MalformedControlWriteError("ota_stub version string truncated")
         return OtaStubCommand(version=version_bytes.decode("utf-8"))
+
+    if opcode == OPCODE_SET_ACTIVITY_MODE:
+        if len(params) < ACTIVITY_MODE_SIZE:
+            raise MalformedControlWriteError("set_activity_mode requires a 1-byte mode code")
+        code = params[0]
+        mode = _ACTIVITY_MODE_BY_CODE.get(code)
+        if mode is None:
+            raise MalformedControlWriteError(f"unknown activity mode code: {code}")
+        return SetActivityModeCommand(mode=mode)
 
     raise MalformedControlWriteError(f"unknown control opcode: {opcode:#x}")
 
