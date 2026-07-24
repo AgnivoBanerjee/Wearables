@@ -1,0 +1,908 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>System Design Document — Smart Wearables Platform</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%B6%3C/text%3E%3C/svg%3E" />
+<style>
+  :root{
+    --paper:#F2F5F6; --ink:#101820; --muted:#57666D; --line:#D2DADD; --panel:#FFFFFF; --panel-2:#EAEEF0;
+    --domain:#0F7B8A; --domain-bg:#E3F3F4; --domain-ink:#0B4A52;
+    --application:#B4483F; --application-bg:#F7E7E5; --application-ink:#7A2F29;
+    --adapters:#96721E; --adapters-bg:#F3EAD4; --adapters-ink:#5E4713;
+    --delivery:#4A5C78; --delivery-bg:#E6EAF0; --delivery-ink:#2E3A4D;
+    --serif: "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    --sans: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono: ui-monospace,"SF Mono","Cascadia Code","Roboto Mono",Consolas,monospace;
+    --measure: 44rem;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --paper:#0D1317; --ink:#E7ECEE; --muted:#96A5AC; --line:#25323A; --panel:#131B20; --panel-2:#182029;
+      --domain:#3FBAC7; --domain-bg:#123338; --domain-ink:#BFEFF3;
+      --application:#E2897D; --application-bg:#3A211D; --application-ink:#F4CFC7;
+      --adapters:#D3A752; --adapters-bg:#332A16; --adapters-ink:#EFD8A0;
+      --delivery:#8FA6C4; --delivery-bg:#1E2733; --delivery-ink:#CBD8E8;
+    }
+  }
+  :root[data-theme="dark"]{
+    --paper:#0D1317; --ink:#E7ECEE; --muted:#96A5AC; --line:#25323A; --panel:#131B20; --panel-2:#182029;
+    --domain:#3FBAC7; --domain-bg:#123338; --domain-ink:#BFEFF3;
+    --application:#E2897D; --application-bg:#3A211D; --application-ink:#F4CFC7;
+    --adapters:#D3A752; --adapters-bg:#332A16; --adapters-ink:#EFD8A0;
+    --delivery:#8FA6C4; --delivery-bg:#1E2733; --delivery-ink:#CBD8E8;
+  }
+  :root[data-theme="light"]{
+    --paper:#F2F5F6; --ink:#101820; --muted:#57666D; --line:#D2DADD; --panel:#FFFFFF; --panel-2:#EAEEF0;
+    --domain:#0F7B8A; --domain-bg:#E3F3F4; --domain-ink:#0B4A52;
+    --application:#B4483F; --application-bg:#F7E7E5; --application-ink:#7A2F29;
+    --adapters:#96721E; --adapters-bg:#F3EAD4; --adapters-ink:#5E4713;
+    --delivery:#4A5C78; --delivery-bg:#E6EAF0; --delivery-ink:#2E3A4D;
+  }
+
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  @media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto;} *{transition:none !important; animation:none !important;} }
+
+  body{
+    margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans);
+    font-size:16.5px; line-height:1.65; -webkit-font-smoothing:antialiased;
+  }
+
+  a{ color:var(--domain); text-decoration-thickness:1px; text-underline-offset:2px; }
+  a:focus-visible, button:focus-visible, summary:focus-visible{ outline:2px solid var(--domain); outline-offset:2px; border-radius:2px; }
+
+  code{ font-family:var(--mono); font-size:0.88em; background:var(--panel-2); padding:0.1em 0.35em; border-radius:4px; }
+
+  /* ---------- top bar ---------- */
+  header.topbar{
+    position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:1rem;
+    padding:0.85rem 1.25rem; background:color-mix(in srgb, var(--paper) 88%, transparent);
+    backdrop-filter:blur(8px); border-bottom:1px solid var(--line);
+  }
+  header.topbar .kicker{ font-family:var(--mono); font-size:0.72rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--muted); }
+  header.topbar h1{ font-family:var(--serif); font-size:1.05rem; font-weight:600; margin:0; text-wrap:balance; }
+  header.topbar .titles{ display:flex; flex-direction:column; gap:0.1rem; }
+  #nav-toggle{
+    display:none; margin-left:auto; background:none; border:1px solid var(--line); color:var(--ink);
+    font-family:var(--mono); font-size:0.8rem; padding:0.4rem 0.7rem; border-radius:6px; cursor:pointer;
+  }
+
+  /* ---------- layout shell ---------- */
+  .shell{ display:grid; grid-template-columns:15.5rem minmax(0,1fr); gap:2.5rem; max-width:76rem; margin:0 auto; padding:0 1.25rem; }
+  @media (max-width: 960px){
+    .shell{ grid-template-columns:1fr; }
+    #nav-toggle{ display:inline-block; }
+  }
+
+  /* ---------- sidebar ---------- */
+  aside.sidebar{ position:sticky; top:3.6rem; align-self:start; max-height:calc(100vh - 4.2rem); overflow-y:auto; padding:1.75rem 0 2rem; }
+  @media (max-width: 960px){
+    aside.sidebar{
+      position:fixed; inset:3.6rem 0 0 0; background:var(--paper); z-index:19; max-height:none;
+      transform:translateX(-100%); transition:transform 160ms ease; padding:1.25rem;
+      border-right:1px solid var(--line);
+    }
+    aside.sidebar.open{ transform:translateX(0); }
+  }
+  nav.toc{ display:flex; flex-direction:column; gap:0.15rem; }
+  nav.toc a{
+    font-family:var(--mono); font-size:0.82rem; color:var(--muted); text-decoration:none;
+    padding:0.3rem 0.6rem; border-radius:6px; border-left:2px solid transparent;
+  }
+  nav.toc a:hover{ color:var(--ink); background:var(--panel-2); }
+  nav.toc a.active{ color:var(--domain-ink); background:var(--domain-bg); border-left-color:var(--domain); font-weight:600; }
+  nav.toc .n{ display:inline-block; width:1.4rem; color:var(--muted); }
+
+  .legend{ margin-top:1.75rem; padding-top:1.25rem; border-top:1px solid var(--line); }
+  .legend h2{ font-family:var(--mono); font-size:0.68rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--muted); margin:0 0 0.65rem; font-weight:600; }
+  .legend ul{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:0.45rem; }
+  .legend li{ display:flex; align-items:center; gap:0.55rem; font-size:0.82rem; }
+  .swatch{ width:0.7rem; height:0.7rem; border-radius:2px; flex:none; }
+
+  /* ---------- main content ---------- */
+  main{ min-width:0; padding:2.25rem 0 6rem; }
+  .lede{ max-width:var(--measure); color:var(--muted); font-size:1.02rem; }
+  section{ max-width:var(--measure); margin-bottom:3.25rem; scroll-margin-top:4.5rem; }
+  section.wide{ max-width:none; }
+  section.wide > *{ max-width:var(--measure); }
+  section.wide table, section.wide .code-block, section.wide .mermaid-card{ max-width:none; }
+
+  h2.section-title{
+    font-family:var(--serif); font-size:1.65rem; font-weight:600; margin:0 0 1.1rem; text-wrap:balance;
+    display:flex; align-items:baseline; gap:0.65rem;
+  }
+  h2.section-title .num{ font-family:var(--mono); font-size:1.05rem; color:var(--domain); font-weight:600; }
+  h3.subsection-title{ font-family:var(--serif); font-size:1.2rem; font-weight:600; margin:1.9rem 0 0.85rem; text-wrap:balance; }
+
+  p{ margin:0 0 1rem; }
+  ul, ol{ margin:0 0 1rem; padding-left:1.35rem; }
+  li{ margin-bottom:0.45rem; }
+  strong{ color:var(--ink); }
+
+  hr.rule{ border:none; border-top:1px solid var(--line); margin:2.75rem 0; max-width:var(--measure); }
+
+  /* ---------- tables ---------- */
+  .table-wrap{ overflow-x:auto; border:1px solid var(--line); border-radius:10px; margin:0 0 1.1rem; }
+  table{ border-collapse:collapse; width:100%; font-size:0.92rem; background:var(--panel); }
+  th, td{ text-align:left; padding:0.6rem 0.85rem; border-bottom:1px solid var(--line); vertical-align:top; }
+  thead th{ font-family:var(--mono); font-size:0.72rem; letter-spacing:0.04em; text-transform:uppercase; color:var(--muted); background:var(--panel-2); white-space:nowrap; }
+  tbody tr:last-child td{ border-bottom:none; }
+  tbody tr:hover{ background:var(--panel-2); }
+  td.num{ font-family:var(--mono); font-variant-numeric:tabular-nums; color:var(--muted); }
+
+  /* ---------- code blocks ---------- */
+  .code-block{ margin:0 0 1.1rem; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--panel); }
+  .code-block figcaption{
+    display:flex; align-items:center; gap:0.6rem; padding:0.5rem 0.85rem; background:var(--panel-2);
+    border-bottom:1px solid var(--line); font-family:var(--mono); font-size:0.78rem; color:var(--muted);
+  }
+  .code-block .code-path{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .code-block pre{ margin:0; padding:0.95rem 1.1rem; overflow-x:auto; }
+  .code-block code{ background:none; padding:0; font-size:0.86rem; line-height:1.6; color:var(--ink); }
+
+  .tag{
+    font-family:var(--mono); font-size:0.68rem; letter-spacing:0.03em; text-transform:uppercase;
+    padding:0.2rem 0.5rem; border-radius:99px; font-weight:600; white-space:nowrap;
+  }
+  .tag-domain{ background:var(--domain-bg); color:var(--domain-ink); }
+  .tag-application{ background:var(--application-bg); color:var(--application-ink); }
+  .tag-adapters{ background:var(--adapters-bg); color:var(--adapters-ink); }
+  .tag-delivery{ background:var(--delivery-bg); color:var(--delivery-ink); }
+
+  /* ---------- diagrams ---------- */
+  .mermaid-card{ background:#FBFCFC; border:1px solid var(--line); border-radius:10px; padding:1.25rem; margin:0 0 0.75rem; overflow-x:auto; }
+  .mermaid-card pre.mermaid{ margin:0; display:block; width:max-content; }
+  .mermaid-card svg{ display:block; max-width:none !important; }
+  figure.diagram{ margin:0 0 1.1rem; }
+  figure.diagram figcaption{ font-family:var(--mono); font-size:0.78rem; color:var(--muted); margin-top:0.6rem; }
+
+  /* ---------- callouts ---------- */
+  .callout{ border:1px solid var(--line); border-left:3px solid var(--application); background:var(--panel); border-radius:0 10px 10px 0; padding:1rem 1.25rem; margin:0 0 1.1rem; }
+  .callout h4{ margin:0 0 0.6rem; font-family:var(--mono); font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase; color:var(--application); }
+  .callout ul{ margin-bottom:0; }
+
+  footer.doc-footer{ max-width:var(--measure); padding:2rem 0 4rem; color:var(--muted); font-size:0.88rem; border-top:1px solid var(--line); margin-top:1rem; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <button id="nav-toggle" aria-label="Toggle table of contents" aria-expanded="false">Contents</button>
+  <div class="titles" style="margin-left:0.25rem;">
+    <span class="kicker">System Design Document</span>
+    <h1>Smart Wearables Platform</h1>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar" id="toc-sidebar">
+    <nav class="toc" aria-label="Table of contents">
+      <a href="#s1"><span class="n">01</span>Overview &amp; purpose</a>
+      <a href="#s2"><span class="n">02</span>Assumptions &amp; boundaries</a>
+      <a href="#s3"><span class="n">03</span>System architecture</a>
+      <a href="#s4"><span class="n">04</span>Clean architecture</a>
+      <a href="#s5"><span class="n">05</span>The SDK</a>
+      <a href="#s6"><span class="n">06</span>Major decisions</a>
+      <a href="#s7"><span class="n">07</span>Data flow per feature</a>
+      <a href="#s8"><span class="n">08</span>Layer-by-layer calls</a>
+      <a href="#s9"><span class="n">09</span>Testing strategy</a>
+      <a href="#s10"><span class="n">10</span>Limitations &amp; map</a>
+    </nav>
+    <div class="legend">
+      <h2>Layer legend</h2>
+      <ul>
+        <li><span class="swatch" style="background:var(--domain)"></span>Domain — pure rules, no I/O</li>
+        <li><span class="swatch" style="background:var(--application)"></span>Application — orchestration, ports</li>
+        <li><span class="swatch" style="background:var(--adapters)"></span>Adapters — concrete I/O</li>
+        <li><span class="swatch" style="background:var(--delivery)"></span>Delivery — outer edge, UI/HTTP</li>
+      </ul>
+    </div>
+  </aside>
+
+  <main>
+    <p class="lede" style="margin-top:0.25rem;"><strong>v1</strong> — the single consolidated design document the real assignment brief asks for (as opposed to a folder of per-component PRDs). Written once M1/M2/M3 were built, tested, and demoed; intended to be read end-to-end, then personalized before submission. Every other doc in <code>docs/</code> feeds this one — see §10 for the map; this is the synthesis, not a replacement for the per-component PRDs or milestone walkthroughs.</p>
+
+    <hr class="rule" />
+
+    <section id="s1">
+      <h2 class="section-title"><span class="num">01</span>Overview &amp; purpose</h2>
+      <p>This is a proof-of-concept for a connected fitness wearable: a device streams heart rate, step count, and battery telemetry over BLE to a companion app, which relays it to a cloud backend for persistence. It was built for a job-interview assignment ("Build a Connected Wearable Platform"), in demoable milestones, with Claude Code doing the implementation from specs and decisions made collaboratively along the way.</p>
+      <p>Four components, each independently runnable and testable:</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Component</th><th>Role</th><th>Stack</th></tr></thead>
+        <tbody>
+          <tr><td><code>firmware-simulator/</code></td><td>Stands in for the device — real firmware-style code (state machine, sampling loop, GATT server) against simulated sensors</td><td>Python, <code>asyncio</code> + <code>websockets</code></td></tr>
+          <tr><td><code>sdk/</code></td><td>Reusable client library abstracting the BLE protocol behind a transport-agnostic API</td><td>JavaScript (ESM), no framework</td></tr>
+          <tr><td><code>companion-app/</code></td><td>User-facing web app, consumes the SDK</td><td>React (Vite)</td></tr>
+          <tr><td><code>backend/</code></td><td>Ingests and persists readings, serves them back</td><td>Python, FastAPI, SQLAlchemy</td></tr>
+        </tbody>
+      </table></div>
+      <p>The throughline of the whole build — and the thing worth understanding, not just knowing — is that every one of these boundaries was designed to be swappable without touching what's on the other side of it, and that promise got tested for real three times over the course of the project (§4 walks through exactly where).</p>
+    </section>
+
+    <section id="s2">
+      <h2 class="section-title"><span class="num">02</span>Assumptions &amp; simulation boundaries</h2>
+      <p>No physical hardware exists for this project, and that's stated up front rather than glossed over. What's simulated, what's real, and why:</p>
+    </section>
+
+    <section id="s2b" class="wide" style="margin-top:-2rem;">
+      <div class="table-wrap"><table>
+        <thead><tr><th style="width:16%">Real-world piece</th><th style="width:20%">What this project does instead</th><th style="width:44%">Why this is the right call</th><th style="width:20%">Where the "real" part lives</th></tr></thead>
+        <tbody>
+          <tr><td>Physical MCU, PPG sensor, accelerometer, radio</td><td><code>firmware-simulator/</code>, a standalone Python process generating synthetic waveforms</td><td>Fastest way to demonstrate real firmware <em>thinking</em> — state machine, sampling loop, bounded buffering, a GATT server — without an embedded toolchain. The domain/application code is framework-free and ports cleanly to C/Zephyr later; only the syntax would change, not the design.</td><td><code>firmware-simulator/domain/</code>, <code>application/</code> — zero I/O, testable with a bare Python interpreter</td></tr>
+          <tr><td>The BLE radio link</td><td>A WebSocket carrying the same bytes a real BLE link would carry</td><td><strong>BLE protocol design is the actual evaluation criterion, not the antenna.</strong> The brief explicitly allows a mocked radio. Real service/characteristic UUIDs, binary encoding, MTU framing, and notify/write semantics are all genuinely specified — swapping the WebSocket for BlueZ or a platform BLE stack later changes zero bytes of the protocol.</td><td><code>docs/03</code> §4; only <code>mock_ble_sink.py</code> (firmware) and <code>MockTransport.js</code> (SDK) know a WebSocket is involved</td></tr>
+          <tr><td>A native iOS/Android app</td><td>A React web app</td><td>BLE is mocked regardless of what platform the app runs on, so "native" wouldn't buy any additional reality here — and Safari on iOS doesn't support the Web Bluetooth API at all, so a <em>web</em> app could never reach real BLE even if we built it. The app consumes the SDK through the exact same port a native app would.</td><td><code>docs/04</code> §2, §7</td></tr>
+          <tr><td>A managed IoT/cloud stack (MQTT, time-series DB, multi-tenant auth)</td><td>A single FastAPI service + SQLite (Postgres-ready)</td><td>The backend is cloud-hosted regardless of whether the device is real, so it's built for real from the start — this is the one layer with no simulation in it at all.</td><td><code>backend/</code> — no mocking anywhere in this component</td></tr>
+          <tr><td>A device fleet, multiple users</td><td>One demo device (<code>sim-device-001</code>), one implicit user</td><td>Explicitly descoped (M4/M5, "Flex" — attempt only if ahead of schedule); the schema already keys everything by <code>device_id</code> so it isn't a redesign later, just more rows.</td><td><code>backend/domain/models.py</code></td></tr>
+          <tr><td>Real multi-user auth</td><td>A single static bearer token</td><td>"Auth <em>shape</em> realistic, auth <em>strength</em> minimal" — every endpoint requires the token, so the shape of a real system is there, but there's no login flow, no per-user isolation, no OAuth.</td><td><code>backend/delivery/auth.py</code></td></tr>
+          <tr><td>Sleep, SpO2</td><td>Not built</td><td>Heart rate + step count (+ battery, + device status) is the metrics scope; sleep/SpO2 were always stretch goals, never core.</td><td><code>docs/01</code> §5</td></tr>
+          <tr><td>Derived analytics (trends, alerts)</td><td>Not built (M4, Flex)</td><td>Self-defined addition to the original plan, not in the brief's core "should include" list — downgraded once the 2-hours/day timeline made trade-offs explicit.</td><td><code>docs/07</code></td></tr>
+        </tbody>
+      </table></div>
+      <p style="max-width:var(--measure); color:var(--muted); font-style:italic;">The demo is meant to say "this is a simulated device" out loud, not imply real hardware — that's a design principle, not an afterthought.</p>
+    </section>
+
+    <section id="s3">
+      <h2 class="section-title"><span class="num">03</span>System architecture</h2>
+
+      <h3 class="subsection-title">3.1 The reference layering</h3>
+      <p>Every commercial wearable platform converges on roughly the same layered shape, because the constraints are the same everywhere (battery/compute-constrained device, intermittent connectivity, value that only exists once data is joined across time in the cloud):</p>
+      <div class="code-block">
+        <pre><code>L8  Admin / Analytics Dashboard    — not built (Flex)
+L7  Analytics &amp; Insight Engine     — not built (Flex)
+L6  Cloud Backend &amp; Data Platform  — backend/
+L5  Mobile Companion App           — companion-app/
+L4  SDK                            — sdk/  (reusable BLE abstraction)
+L3  Connectivity (BLE GATT)        — the protocol in docs/03 §4, carried over a mocked transport
+L2  Firmware                       — firmware-simulator/
+L1  Hardware / Sensors             — simulated inside firmware-simulator/domain/</code></pre>
+      </div>
+      <p>Data flows up (sensor → insight); control flows down (config, OTA, commands). L4 (the SDK) is the newest layer, added specifically because "a reusable SDK that abstracts BLE communication" turned out to be its own required, separately-evaluated deliverable, not something the mobile app could just do inline.</p>
+
+      <h3 class="subsection-title">3.2 System-level data flow</h3>
+    </section>
+
+    <section id="s3b" class="wide" style="margin-top:-2rem;">
+      <figure class="diagram">
+        <div class="mermaid-card">
+<pre class="mermaid">
+%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'18px', 'primaryTextColor':'#101820', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'tertiaryColor':'#FBFCFC'}, 'flowchart': {'nodeSpacing': 45, 'rankSpacing': 70, 'padding': 12}}}%%
+flowchart LR
+    classDef domain fill:#E3F3F4,stroke:#0F7B8A,color:#0B4A52,stroke-width:1.5px
+    classDef application fill:#F7E7E5,stroke:#B4483F,color:#7A2F29,stroke-width:1.5px
+    classDef adapters fill:#F3EAD4,stroke:#96721E,color:#5E4713,stroke-width:1.5px
+    classDef delivery fill:#E6EAF0,stroke:#4A5C78,color:#2E3A4D,stroke-width:1.5px
+
+    subgraph DEV["Firmware Simulator (device)"]
+        WG["Waveform Generator (domain)"] --&gt; SM["Connection State Machine (domain)"]
+        SM --&gt; UC1["Sampling Use Case (application)"]
+        UC1 --&gt; SINK["Mock-BLE Sink (adapter)&lt;br/&gt;real GATT profile, mocked radio"]
+    end
+
+    SINK --&gt;|"binary GATT frames&lt;br/&gt;(docs/03 §4)"| MT
+
+    subgraph SDKX["SDK"]
+        MT["MockTransport (adapter)"] --&gt; WC["WearableClient (application)"]
+        WC --&gt; PROTO["protocol.decode (domain)"]
+    end
+
+    WC --&gt;|"5 typed events:&lt;br/&gt;heartRate, stepCount, batteryLevel,&lt;br/&gt;statusChange, disconnected"| CONN
+
+    subgraph APPX["Companion App"]
+        CONN["wearableClientDeviceConnection&lt;br/&gt;(adapter)"] --&gt; VS["liveViewState (domain)&lt;br/&gt;via useLiveView (application)"]
+        VS --&gt; UI["LiveScreen (delivery)"]
+    end
+
+    CONN --&gt;|"batched readings, REST"| ING
+
+    subgraph BE["Backend"]
+        ING["IngestReadings (application)"] --&gt; REPO[("SQLite/Postgres (adapter)")]
+        REPO --&gt; QAPI["GET /readings (delivery)"]
+    end
+
+    QAPI --&gt;|"latest-on-load snapshot"| VS
+
+    class WG,SM,PROTO,VS domain
+    class UC1,WC,ING application
+    class SINK,MT,CONN,REPO adapters
+    class UI,QAPI delivery
+</pre>
+        </div>
+        <figcaption>Fig. 1 — system-level data flow, node color = clean-architecture layer (see legend)</figcaption>
+      </figure>
+    </section>
+
+    <section id="s3c">
+      <h3 class="subsection-title">3.3 Lean-first build order</h3>
+      <p>The guiding rule for every technical decision in this project: <strong>start with whatever is least effort but still genuinely demoable, then upgrade only if time permits</strong> — and choose every component so the <em>interface</em> stays stable while the <em>implementation</em> upgrades, so nothing downstream needs to change when a component is swapped.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Component</th><th>v1 (built)</th><th>Upgrade path (not built, but the seam exists)</th></tr></thead>
+        <tbody>
+          <tr><td>Firmware</td><td>Standalone Python process, real GATT profile over a mocked transport</td><td>Real BLE peripheral (BlueZ), then C/Zephyr on real silicon</td></tr>
+          <tr><td>Connectivity</td><td>WebSocket carrying binary GATT frames</td><td>Same protocol, real radio underneath</td></tr>
+          <tr><td>SDK</td><td><code>MockTransport</code> (WebSocket) behind the <code>Transport</code> port</td><td><code>BleTransport</code> (Web Bluetooth / <code>react-native-ble-plx</code>) implementing the same port</td></tr>
+          <tr><td>Companion app</td><td>Web app, consuming the SDK</td><td>React Native/Flutter, same SDK</td></tr>
+          <tr><td>Backend</td><td>FastAPI + SQLite</td><td>Same code, Postgres via <code>DATABASE_URL</code></td></tr>
+          <tr><td>Auth</td><td>Single static token</td><td>Cognito/Auth0, multi-user</td></tr>
+          <tr><td>Analytics</td><td>Not built</td><td>Rule-based aggregates → ML scoring</td></tr>
+        </tbody>
+      </table></div>
+      <p style="color:var(--muted);">This table is why §4 matters — none of these upgrades are free unless the layering underneath actually enforces the boundary.</p>
+    </section>
+
+    <section id="s4">
+      <h2 class="section-title"><span class="num">04</span>Clean architecture — the mechanism that makes it work</h2>
+
+      <h3 class="subsection-title">4.1 The rule</h3>
+      <p>Every component (<code>firmware-simulator/</code>, <code>backend/</code>, <code>companion-app/</code>, and <code>sdk/</code> as a library) is organized into four layers:</p>
+      <ul>
+        <li><strong>domain/</strong> — pure business rules and entities. No knowledge of databases, networks, frameworks, or UI. Unit-testable with zero mocks.</li>
+        <li><strong>application/</strong> — orchestrates domain logic for one operation, through <strong>ports</strong> (interfaces) it defines for whatever it needs from the outside world.</li>
+        <li><strong>adapters/</strong> — implements the ports: the concrete database, transport, or external-service code. The only layer allowed to import a framework/driver/SDK.</li>
+        <li><strong>delivery/</strong> — the outermost edge: HTTP routes, CLI entry points, UI components. Thin translation only, no business logic.</li>
+      </ul>
+      <p><strong>Dependency direction</strong> (what's allowed to <code>import</code> what):</p>
+      <div class="code-block"><pre><code>delivery  --imports--&gt;  application  --imports--&gt;  domain
+adapters  --imports--&gt;  the same port interfaces application/domain define</code></pre></div>
+      <p>Adapters point <em>inward</em> by implementing ports owned by application/domain — dependency inversion. At runtime, data flows <em>out</em> from application to an adapter; in the source code, it's the adapter that imports the interface, never the reverse.</p>
+      <p><strong>The two concrete tests</strong> for whether this is actually being followed, not just aspired to:</p>
+      <ol>
+        <li>Does <code>domain/</code> import anything from <code>adapters/</code> or a framework? (Should never happen.)</li>
+        <li>Does <code>application/</code> import a concrete adapter class instead of a port interface? (Should never happen.)</li>
+      </ol>
+      <p>Both tests got violated and caught in this project — twice, in the companion app, documented honestly in the journey log rather than glossed over. That's covered in §6.</p>
+
+      <h3 class="subsection-title">4.2 Applied per component</h3>
+    </section>
+
+    <section id="s4b" class="wide" style="margin-top:-2rem;">
+      <div class="table-wrap"><table>
+        <thead><tr><th>Component</th><th><span class="tag tag-domain">domain/</span></th><th><span class="tag tag-application">application/</span></th><th><span class="tag tag-adapters">adapters/</span></th><th><span class="tag tag-delivery">delivery/</span></th></tr></thead>
+        <tbody>
+          <tr><td><code>firmware-simulator/</code></td><td><code>models.py</code> (readings, <code>DeviceStatus</code>), <code>waveform.py</code>, <code>state_machine.py</code>, <code>buffer.py</code>, <code>control.py</code></td><td><code>sampling.py</code> (<code>SamplingUseCase</code>), <code>ports.py</code></td><td><code>gatt_codec.py</code>, <code>mock_ble_sink.py</code>, <code>clock.py</code></td><td><code>cli.py</code> (composition root)</td></tr>
+          <tr><td><code>backend/</code></td><td><code>models.py</code> (<code>Reading</code>, <code>Device</code>), <code>validation.py</code></td><td><code>ingest.py</code>, <code>list_readings.py</code>, <code>ports.py</code></td><td><code>db.py</code>, <code>sqlalchemy_repositories.py</code>, <code>clock.py</code></td><td><code>main.py</code>, <code>schemas.py</code>, <code>auth.py</code></td></tr>
+          <tr><td><code>companion-app/</code></td><td><code>liveViewState.js</code>, <code>readingBatcher.js</code></td><td><code>useLiveView.js</code>, <code>ports.js</code></td><td><code>backendClient.js</code>, <code>wearableClientDeviceConnection.js</code></td><td><code>App.jsx</code> (composition root), every screen</td></tr>
+          <tr><td><code>sdk/</code></td><td><code>models.js</code> (reading shapes)</td><td><code>WearableClient.js</code>, <code>ports.js</code></td><td><code>protocol.js</code>, <code>MockTransport.js</code></td><td><em>(none — a library has no delivery layer of its own)</em></td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="s4c">
+      <h3 class="subsection-title">4.3 Why it actually mattered here, not just in theory</h3>
+      <p>Three real swaps happened during this build, and each one is the concrete payoff of the boundary above:</p>
+      <ol>
+        <li><strong>M1 → M3.1:</strong> the wire format changed from JSON text to packed binary GATT frames. Only <code>mock_ble_sink.py</code> (adapter) and the new <code>gatt_codec.py</code> (adapter) changed shape; <code>SamplingUseCase.tick()</code>'s actual sequence of "read domain models → check state → publish or buffer" didn't change at all.</li>
+        <li><strong>M3.3:</strong> the companion app's <code>websocketDeviceConnection.js</code> was deleted and replaced by <code>wearableClientDeviceConnection.js</code>, wrapping the entire new SDK instead of a raw socket. <code>domain/liveViewState.js</code> and every <code>delivery/</code> screen needed <strong>zero changes</strong> — verified by running the exact same 12 tests unmodified afterward.</li>
+        <li><strong>M1 → M2:</strong> the backend was inserted as an entirely new component and a second data path, alongside the existing WebSocket path, without touching the M1 adapter at all.</li>
+      </ol>
+      <p style="color:var(--muted);">None of these are hypothetical "the architecture would allow this" claims — each is a commit in this repo's history you can point to.</p>
+    </section>
+
+    <section id="s5">
+      <h2 class="section-title"><span class="num">05</span>The SDK — why it exists and how it fits</h2>
+
+      <h3 class="subsection-title">5.1 Purpose</h3>
+      <p>A standalone, reusable client library that hides the BLE protocol (services, characteristics, binary encoding, MTU framing) behind a small API, so an app author never touches raw bytes or transport details. "Reusable" is made concretely true, not just claimed: the companion app is the SDK's first consumer, not its only possible one — <code>sdk/examples/standalone-demo.js</code> is a second, completely independent consumer (a plain Node script) that proves the same point.</p>
+      <p>This exists as its own component because the real assignment brief lists <strong>"BLE protocol design"</strong> and <strong>"SDK quality and developer experience"</strong> as primary, separately-evaluated criteria — the original self-defined plan had filed this under a stretch goal and missed the SDK entirely. It was inserted as Milestone 3, before analytics, because it's more heavily weighted than the things originally planned first.</p>
+
+      <h3 class="subsection-title">5.2 Internal architecture</h3>
+      <p>The SDK mirrors the same domain/application/adapters split as the services, applied to a library. This split went through a real correction on 2026-07-24, prompted by a question about why <code>protocol.js</code> (encode/decode) sat in <code>domain/</code> when the equivalent code in firmware (<code>gatt_codec.py</code>) is an adapter. Fix: <code>domain/models.js</code> now holds the <em>shape</em> of a decoded reading (no wire knowledge); <code>adapters/protocol.js</code> holds the byte-level translation (moved out of <code>domain/</code>). That move surfaced a sharper issue — <code>WearableClient</code> was still calling <code>decode()</code>/<code>encode*()</code> directly, which only worked while <code>protocol.js</code> was <code>domain/</code>. Fixed by pushing wire translation entirely into <code>MockTransport.js</code>, so the <code>Transport</code> port now exchanges decoded readings and semantic <code>ControlCommand</code>s, never bytes:</p>
+    </section>
+
+    <section id="s5b" class="wide" style="margin-top:-2rem;">
+      <figure class="diagram">
+        <div class="mermaid-card">
+<pre class="mermaid">
+%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'18px', 'primaryTextColor':'#101820', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'tertiaryColor':'#FBFCFC'}, 'flowchart': {'nodeSpacing': 45, 'rankSpacing': 70, 'padding': 12}}}%%
+flowchart TB
+    classDef domain fill:#E3F3F4,stroke:#0F7B8A,color:#0B4A52,stroke-width:1.5px
+    classDef application fill:#F7E7E5,stroke:#B4483F,color:#7A2F29,stroke-width:1.5px
+    classDef adapters fill:#F3EAD4,stroke:#96721E,color:#5E4713,stroke-width:1.5px
+    classDef delivery fill:#E6EAF0,stroke:#4A5C78,color:#2E3A4D,stroke-width:1.5px
+    classDef port fill:#F2F2F2,stroke:#9A9A9A,color:#444444,stroke-dasharray: 3 3
+
+    subgraph M1["domain/models.js"]
+        MDL["heartRateReading / batteryLevelReading /&lt;br/&gt;stepCountReading / statusChangeReading"]
+    end
+    subgraph P1["adapters/protocol.js"]
+        DEC["decode(frame) → constructs a domain/models.js shape"]
+        ENC["encodeSetPlaybackSpeed / encodeRequestSync / encodeOtaStub → bytes"]
+    end
+    subgraph AD1["adapters/MockTransport.js"]
+        MT["owns the real WebSocket + reconnect backoff&lt;br/&gt;+ calls decode/encode — bytes never leave here"]
+    end
+    subgraph A1["application"]
+        WC["WearableClient (facade)&lt;br/&gt;connect, on(event,cb), sendControl, disconnect&lt;br/&gt;+ missedCount gap tracking — touches no bytes"]
+        PORT["Port: Transport&lt;br/&gt;connect, disconnect, write(ControlCommand),&lt;br/&gt;onNotification(reading), onDisconnect"]
+    end
+
+    DEC --&gt; MDL
+    MT --&gt; DEC
+    ENC --&gt; MT
+    MT --&gt;|"decoded reading"| PORT --&gt; WC
+    WC --&gt;|"ControlCommand {name, params}"| PORT --&gt; MT
+    WC --&gt;|"5 typed events"| CONSUMER["Consumer:&lt;br/&gt;companion app OR standalone-demo.js"]
+
+    class MDL domain
+    class WC application
+    class PORT port
+    class DEC,ENC,MT adapters
+    class CONSUMER delivery
+</pre>
+        </div>
+        <figcaption>Fig. 2 — the SDK's internal layering; the dashed node is the port, not a class</figcaption>
+      </figure>
+    </section>
+
+    <section id="s5c">
+      <h3 class="subsection-title">5.3 Public API</h3>
+      <div class="code-block">
+        <figcaption><span class="tag tag-delivery">example</span><span class="code-path">consumer code</span></figcaption>
+        <pre><code>import { WearableClient, createMockTransport } from '@wearables-poc/sdk'
+
+const client = new WearableClient({ transport: createMockTransport({ url: 'ws://localhost:8765' }) })
+
+await client.connect('sim-device-001')
+client.on('heartRate', (r) =&gt; { /* { bpm, seq, missedCount, ts } */ })
+client.on('stepCount', (r) =&gt; { /* { cumulative, delta, missedCount, ts } */ })
+client.on('batteryLevel', (r) =&gt; { /* { percent, isLow, missedCount, ts } */ })
+client.on('statusChange', (status) =&gt; { /* 'STREAMING' | 'RECONNECTING' | ... */ })
+client.on('disconnected', () =&gt; { /* the socket itself was lost */ })
+
+await client.sendControl('setPlaybackSpeed', { multiplier: 10 })
+await client.disconnect()</code></pre>
+      </div>
+
+      <h3 class="subsection-title">5.4 Design decisions specific to the SDK</h3>
+      <ul>
+        <li><strong><code>WearableClient</code> takes an injected <code>Transport</code> instance, not a <code>{transport:'mock'}</code> string.</strong> If the constructor accepted a string and built the transport internally, <code>WearableClient</code> (application) would have to import <code>MockTransport</code> (a concrete adapter) — exactly the rule violated and fixed twice in the companion app. The composition root always builds the transport and injects it.</li>
+        <li><strong>The <code>Transport</code> port has 5 methods, not 4</strong> (<code>connect</code>, <code>disconnect</code>, <code>write</code>, <code>onNotification</code>, plus <code>onDisconnect</code>). A socket can drop with no GATT notification to explain it, so <code>WearableClient</code> needs a channel for that distinct from decoded readings.</li>
+        <li><strong>Two separate signals, not one:</strong> <code>statusChange</code> re-emits the <em>device's own</em> reported state (a real decoded <code>DeviceStatusReading</code>); <code>disconnected</code> fires when the <em>transport</em> loses its socket. These are genuinely different failure modes and collapsing them would hide that.</li>
+        <li><strong><code>missedCount</code> is computed and surfaced, not hidden.</strong> BLE notifications have no delivery guarantee — pretending otherwise would be dishonest about what real BLE actually behaves like.</li>
+        <li><strong><code>ts</code> is stamped at decode time (<code>Date.now()</code>), not read off the wire</strong> — the GATT profile never encodes a timestamp (real BLE doesn't either); a receiver times its own receipt, it doesn't trust a peripheral's clock.</li>
+        <li><strong><code>Transport.write</code>/<code>onNotification</code> exchange decoded readings and semantic <code>ControlCommand</code>s, not raw bytes.</strong> <code>WearableClient</code> (application) doesn't import <code>protocol.js</code> or <code>models.js</code> at all — <code>MockTransport</code> (adapter) owns encode/decode entirely, mirroring <code>mock_ble_sink.py</code>, which decodes a Control Point write into a domain command <em>before</em> calling into the use case. This was a direct fix, not an original design choice: <code>protocol.js</code> originally lived in <code>domain/</code> and <code>WearableClient</code> called it directly, which was fine until <code>protocol.js</code> was reclassified as <code>adapters/</code> — at which point the same call became application importing a concrete adapter, the mirror image of the <code>mock_ble_sink.py</code> violation fixed the same day.</li>
+      </ul>
+    </section>
+
+    <section id="s6" class="wide">
+      <h2 class="section-title"><span class="num">06</span>Major architectural &amp; technical decisions</h2>
+      <p style="max-width:var(--measure);">A curated log of the decisions that shaped this project, with the reasoning behind each — not just what was chosen, but why, and what the alternative would have cost.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th style="width:2.5rem;">#</th><th style="width:26%">Decision</th><th>Rationale</th></tr></thead>
+        <tbody>
+          <tr><td class="num">1</td><td>Lean-first build order: cheapest viable option first, upgrade only if time permits</td><td>Keeps the <em>interface</em> stable while the <em>implementation</em> upgrades — this is the whole reason clean architecture was mandated (#6), not a separate concern</td></tr>
+          <tr><td class="num">2</td><td>Firmware simulated as a standalone Python process, not an embedded toolchain</td><td>Speed of iteration matters more than realism at this stage; the state-machine/contract design ports cleanly to C/Zephyr later — the design work isn't wasted, only the syntax changes</td></tr>
+          <tr><td class="num">3</td><td>Companion app is a web app, not native</td><td>BLE is mocked regardless of platform; avoids app-store/pairing friction; and Safari's total lack of Web Bluetooth support means a <em>web</em> app specifically could never reach real BLE anyway</td></tr>
+          <tr><td class="num">4</td><td>Backend built "for real" from the start, no mocking</td><td>It's cloud-hosted regardless of whether the device is real — genuinely a strength for "system architecture"/"scalability" evaluation, not a shortcut</td></tr>
+          <tr><td class="num">5</td><td>SQLite by default, Postgres via a config swap (<code>DATABASE_URL</code>)</td><td>Zero-install demo speed now; the adapter-swap story (§4.3) applies to the backend's own storage too, not just the device connection</td></tr>
+          <tr><td class="num">6</td><td>Clean/hexagonal architecture mandated for every component</td><td>The single mechanism that makes decisions 1–5 actually cheap to execute instead of aspirational; domain/application are unit-testable with zero mocks as a direct consequence</td></tr>
+          <tr><td class="num">7</td><td>Real GATT profile reusing standard BLE SIG services (Heart Rate <code>0x180D</code>, Battery <code>0x180F</code>) plus one custom service</td><td>A real BLE stack's built-in HR/Battery parsing could talk to this profile with zero custom code for those two characteristics — this is how real fitness wearables actually mix standard and vendor-specific services; also a bolded, heavily-weighted brief requirement</td></tr>
+          <tr><td class="num">8</td><td>Binary encoding under a real 20-byte MTU ceiling, enforced by an actual assertion (<code>PayloadTooLargeError</code>)</td><td>"A payload that wouldn't fit over real BLE can't silently work in simulation either" — the constraint has to be able to <em>fail</em>, or it isn't real</td></tr>
+          <tr><td class="num">9</td><td>Notify (not Indicate) for telemetry; Write-with-response for the Control Point</td><td>Matches real BLE power/reliability trade-offs — Indicate's extra ack round-trip costs power that doesn't pay for itself on data that's naturally lossy anyway; commands need a response, telemetry doesn't</td></tr>
+          <tr><td class="num">10</td><td>Per-characteristic sequence numbers on <em>every</em> notify characteristic, including the two standard ones</td><td>An intentional, documented extension beyond the bare BLE SIG format — the SDK's public API commits every reading to carrying <code>seq</code>/<code>missedCount</code></td></tr>
+          <tr><td class="num">11</td><td><code>ReadingBuffer</code> (firmware) and <code>readingBatcher</code> (companion app) classified as <strong>domain</strong>, not adapter</td><td>Bounded-buffer-with-a-drop-policy is a business rule about acceptable data loss, not an I/O concern — this exact reasoning was applied twice, independently, as a working test for "which layer does this belong in"</td></tr>
+          <tr><td class="num">12</td><td>SDK built as a standalone package, not an inline app adapter</td><td>The brief made this its own, separately-evaluated deliverable; the port design already existed specifically so this would be "add a new adapter and a new package," not a rewrite — and it was</td></tr>
+          <tr><td class="num">13</td><td><code>WearableClient</code> takes an injected <code>Transport</code>, not a transport-selecting string</td><td>Keeps application from importing a concrete adapter — see §5.4</td></tr>
+          <tr><td class="num">14</td><td><code>DeviceConnection.connect(url, ...)</code> evolved to <code>connect(deviceId, ...)</code></td><td>The old signature leaked a transport detail (a WebSocket URL) that only ever made sense for one adapter; a real device connection is identified by device identity, not by where a socket happens to live</td></tr>
+          <tr><td class="num">15</td><td>The companion app keeps its direct device connection <strong>and adds</strong> a cloud-sync path, rather than replacing one with the other</td><td>Mirrors how a real phone app works: it still talks BLE directly to the device for live data; syncing to the cloud is a parallel concern, not a replacement transport</td></tr>
+          <tr><td class="num">16</td><td>Backend validation split in two: Pydantic (delivery, shape) vs. <code>validate_reading</code> (domain, business rules)</td><td>Two different questions — "is this JSON well-formed" vs. "is 312 bpm a plausible heart rate" — belong to two different layers, not one</td></tr>
+          <tr><td class="num">17</td><td>Single static bearer token; no login flow, no per-user auth</td><td>"Auth shape realistic, auth strength minimal" is the deliberate lean choice for a single-demo-user POC; multi-user is explicitly Flex</td></tr>
+          <tr><td class="num">18</td><td>Manual, live verification treated as mandatory at every milestone, not optional</td><td>Automated tests never once caught the real bugs found this way (§6.1) — passing tests were never treated as equivalent to a working feature</td></tr>
+          <tr><td class="num">19</td><td>Git: one commit + tag per milestone; a narrative explanation doc per milestone; the journey log appended continuously</td><td>The project's real history needed to be reconstructible without digging through chat, given how non-linear an interview-prep build actually is</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3 class="subsection-title" style="max-width:var(--measure);">6.1 Bugs that only manual verification found</h3>
+      <div class="callout" style="max-width:var(--measure);">
+        <h4>Every one of these passed all automated tests at the time</h4>
+        <ul>
+          <li><strong>A race condition</strong> in the firmware's client-broadcast loop: iterating the live client set while <code>await</code>ing a send let a concurrent disconnect mutate the same set mid-iteration, crashing the process — present unnoticed since Milestone 1.</li>
+          <li><strong>Silent truncation of Control Point response messages</strong> to fit the MTU — directly contradicting the MTU-enforcement design (#8) being built in the same session.</li>
+          <li><strong>SQLite silently drops timezone info</strong> through SQLAlchemy on read, failing an equality check against the timezone-aware value that went in.</li>
+          <li><strong>Missing CORS configuration</strong> — the app and backend are different origins even both on <code>localhost</code>; every request was silently blocked with no error reaching the backend at all.</li>
+          <li><strong>A non-first client never learned it was connected</strong> — the firmware only broadcast its "you're connected" status to whichever client happened to connect first.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="s7" class="wide">
+      <h2 class="section-title"><span class="num">07</span>Data flow diagrams per feature</h2>
+
+      <h3 class="subsection-title" style="max-width:var(--measure);">7.1 Connection lifecycle (device state machine)</h3>
+      <figure class="diagram">
+        <div class="mermaid-card">
+<pre class="mermaid">
+%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'17px', 'primaryColor':'#EAEEF0', 'primaryTextColor':'#101820', 'primaryBorderColor':'#57666D', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'actorTextColor':'#101820', 'actorBkg':'#EAEEF0', 'signalColor':'#57666D', 'signalTextColor':'#101820', 'noteBkgColor':'#F3EAD4', 'noteTextColor':'#5E4713', 'mainBkg':'#EAEEF0', 'nodeBorder':'#57666D', 'labelColor':'#101820', 'stateBkg':'#EAEEF0', 'stateLabelColor':'#101820', 'labelBackgroundColor':'#FBFCFC', 'labelTextColor':'#101820', 'transitionColor':'#57666D', 'transitionLabelColor':'#101820', 'compositeBackground':'#FBFCFC', 'compositeTitleBackground':'#EAEEF0'}}}%%
+stateDiagram-v2
+    [*] --&gt; ADVERTISING
+    ADVERTISING --&gt; CONNECTED: first client joins
+    CONNECTED --&gt; STREAMING
+    STREAMING --&gt; DISCONNECTED: last client leaves
+    DISCONNECTED --&gt; RECONNECTING
+    RECONNECTING --&gt; CONNECTED: a client (re)joins
+    STREAMING --&gt; DISCONNECTED
+</pre>
+        </div>
+        <figcaption>Every transition also broadcasts a <code>DeviceStatusReading</code> to every currently-connected client (§6.1's last bug was exactly a gap in this).</figcaption>
+      </figure>
+
+      <h3 class="subsection-title" style="max-width:var(--measure);">7.2 Live telemetry (heart rate, as the running example)</h3>
+      <figure class="diagram">
+        <div class="mermaid-card">
+<pre class="mermaid">
+%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'17px', 'primaryColor':'#EAEEF0', 'primaryTextColor':'#101820', 'primaryBorderColor':'#57666D', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'actorTextColor':'#101820', 'actorBkg':'#EAEEF0', 'signalColor':'#57666D', 'signalTextColor':'#101820', 'noteBkgColor':'#F3EAD4', 'noteTextColor':'#5E4713', 'mainBkg':'#EAEEF0', 'nodeBorder':'#57666D', 'labelColor':'#101820', 'stateBkg':'#EAEEF0', 'stateLabelColor':'#101820', 'labelBackgroundColor':'#FBFCFC', 'labelTextColor':'#101820', 'transitionColor':'#57666D', 'transitionLabelColor':'#101820', 'compositeBackground':'#FBFCFC', 'compositeTitleBackground':'#EAEEF0'}}}%%
+sequenceDiagram
+    participant Tick as SamplingUseCase.tick()
+    participant Codec as gatt_codec.encode_reading()
+    participant Sink as MockBleReadingsSink
+    participant MT as MockTransport (SDK)
+    participant WC as WearableClient (SDK)
+    participant Adapter as wearableClientDeviceConnection (app)
+    participant Reducer as liveViewState reducer (app)
+    participant UI as LiveScreen (app)
+
+    Tick-&gt;&gt;Tick: WaveformGenerator.tick() → 74 bpm
+    Tick-&gt;&gt;Sink: publish(HeartRateReading)
+    Sink-&gt;&gt;Codec: encode_reading(reading)
+    Codec--&gt;&gt;Sink: bytes [0x01, flags, value, seq]
+    Sink-&gt;&gt;MT: WebSocket binary frame
+    MT-&gt;&gt;WC: onNotification(bytes)
+    WC-&gt;&gt;WC: protocol.decode(bytes) → {bpm, seq}
+    WC-&gt;&gt;WC: track missedCount
+    WC-&gt;&gt;Adapter: emit('heartRate', {bpm, seq, missedCount, ts})
+    Adapter-&gt;&gt;Reducer: onReading({characteristic:'heart_rate', value, ts})
+    Reducer-&gt;&gt;UI: new state {currentHr: 74}
+    UI-&gt;&gt;UI: re-render
+</pre>
+        </div>
+      </figure>
+
+      <h3 class="subsection-title" style="max-width:var(--measure);">7.3 Control command round trip (<code>setPlaybackSpeed</code>)</h3>
+      <figure class="diagram">
+        <div class="mermaid-card">
+<pre class="mermaid">
+%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'17px', 'primaryColor':'#EAEEF0', 'primaryTextColor':'#101820', 'primaryBorderColor':'#57666D', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'actorTextColor':'#101820', 'actorBkg':'#EAEEF0', 'signalColor':'#57666D', 'signalTextColor':'#101820', 'noteBkgColor':'#F3EAD4', 'noteTextColor':'#5E4713', 'mainBkg':'#EAEEF0', 'nodeBorder':'#57666D', 'labelColor':'#101820', 'stateBkg':'#EAEEF0', 'stateLabelColor':'#101820', 'labelBackgroundColor':'#FBFCFC', 'labelTextColor':'#101820', 'transitionColor':'#57666D', 'transitionLabelColor':'#101820', 'compositeBackground':'#FBFCFC', 'compositeTitleBackground':'#EAEEF0'}}}%%
+sequenceDiagram
+    participant Client as WearableClient
+    participant MT as MockTransport
+    participant Sink as MockBleReadingsSink
+    participant UseCase as SamplingUseCase
+
+    Client-&gt;&gt;MT: write(encodeSetPlaybackSpeed(10.0))
+    MT-&gt;&gt;Sink: binary write, char_id=0x05
+    Sink-&gt;&gt;Sink: decode_control_write() → SetPlaybackSpeedCommand
+    Sink-&gt;&gt;UseCase: handle_control(command)
+    UseCase-&gt;&gt;UseCase: clock.set_speed(10.0)
+    UseCase--&gt;&gt;Sink: ControlResult(success=True, "speed=10x")
+    Sink-&gt;&gt;MT: response frame, char_id=0x05
+    MT-&gt;&gt;Client: resolves pending sendControl() promise
+</pre>
+        </div>
+      </figure>
+
+      <h3 class="subsection-title" style="max-width:var(--measure);">7.4 Cloud ingest (persistence)</h3>
+      <figure class="diagram">
+        <div class="mermaid-card">
+<pre class="mermaid">
+%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'17px', 'primaryColor':'#EAEEF0', 'primaryTextColor':'#101820', 'primaryBorderColor':'#57666D', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'actorTextColor':'#101820', 'actorBkg':'#EAEEF0', 'signalColor':'#57666D', 'signalTextColor':'#101820', 'noteBkgColor':'#F3EAD4', 'noteTextColor':'#5E4713', 'mainBkg':'#EAEEF0', 'nodeBorder':'#57666D', 'labelColor':'#101820', 'stateBkg':'#EAEEF0', 'stateLabelColor':'#101820', 'labelBackgroundColor':'#FBFCFC', 'labelTextColor':'#101820', 'transitionColor':'#57666D', 'transitionLabelColor':'#101820', 'compositeBackground':'#FBFCFC', 'compositeTitleBackground':'#EAEEF0'}}}%%
+sequenceDiagram
+    participant Hook as useLiveView (app)
+    participant Batcher as readingBatcher (app, domain)
+    participant BC as backendClient (app, adapter)
+    participant API as POST /ingest (backend, delivery)
+    participant Ingest as IngestReadings (backend, application)
+    participant DB as SQLite (backend, adapter)
+
+    Hook-&gt;&gt;Batcher: push(reading) — every onReading
+    Note over Hook: every 5s, a setInterval fires
+    Hook-&gt;&gt;Batcher: flush() → [readings]
+    Hook-&gt;&gt;BC: postReadings(deviceId, batch)
+    BC-&gt;&gt;API: POST /ingest {device_id, readings}
+    API-&gt;&gt;Ingest: IngestReadings(device_id, readings)
+    loop each reading
+        Ingest-&gt;&gt;Ingest: validate_reading() — range + clock-skew check
+    end
+    Ingest-&gt;&gt;DB: INSERT valid readings
+    Ingest-&gt;&gt;DB: UPSERT devices.last_seen
+    API--&gt;&gt;BC: {accepted, rejected}
+</pre>
+        </div>
+      </figure>
+
+      <h3 class="subsection-title" style="max-width:var(--measure);">7.5 Hydration on load (the M2 persistence proof)</h3>
+      <figure class="diagram">
+        <div class="mermaid-card">
+<pre class="mermaid">
+%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'17px', 'primaryColor':'#EAEEF0', 'primaryTextColor':'#101820', 'primaryBorderColor':'#57666D', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'actorTextColor':'#101820', 'actorBkg':'#EAEEF0', 'signalColor':'#57666D', 'signalTextColor':'#101820', 'noteBkgColor':'#F3EAD4', 'noteTextColor':'#5E4713', 'mainBkg':'#EAEEF0', 'nodeBorder':'#57666D', 'labelColor':'#101820', 'stateBkg':'#EAEEF0', 'stateLabelColor':'#101820', 'labelBackgroundColor':'#FBFCFC', 'labelTextColor':'#101820', 'transitionColor':'#57666D', 'transitionLabelColor':'#101820', 'compositeBackground':'#FBFCFC', 'compositeTitleBackground':'#EAEEF0'}}}%%
+sequenceDiagram
+    participant App as useLiveView (on mount)
+    participant BC as backendClient
+    participant API as GET /readings
+    participant Reducer as liveViewState reducer
+    participant UI as LiveScreen
+
+    App-&gt;&gt;BC: getLatestReadings(deviceId)
+    loop heart_rate, step_count, battery_level
+        BC-&gt;&gt;API: GET /readings?characteristic=&amp;limit=1
+        API--&gt;&gt;BC: latest row, or []
+    end
+    BC--&gt;&gt;App: snapshot
+    App-&gt;&gt;Reducer: dispatch({type:'hydrated', snapshot})
+    Reducer-&gt;&gt;UI: state populated immediately — before the live connection even resolves
+</pre>
+        </div>
+      </figure>
+    </section>
+
+    <section id="s8" class="wide">
+      <h2 class="section-title"><span class="num">08</span>Layer-by-layer walkthroughs — the actual function calls</h2>
+      <p style="max-width:var(--measure);">This section exists to answer one question concretely: <em>when a reading moves through this system, which layer calls which, and does the import direction actually match the dependency rule in §4.1?</em> Three features, traced with real function names from the actual source.</p>
+
+      <h3 class="subsection-title" style="max-width:var(--measure);">8.1 Feature: heart rate reading, tick to wire (firmware simulator)</h3>
+
+      <div class="code-block">
+        <figcaption><span class="tag tag-application">application</span><span class="code-path">application/sampling.py — SamplingUseCase.tick()</span></figcaption>
+        <pre><code>async def tick(self) -&gt; None:
+    ts = self._clock.now()                                          # → PORT: ClockSource
+    hr = self._waveform.tick(self._tick_seconds)                    # → DOMAIN: WaveformGenerator
+    cumulative, delta = self._steps.tick(..., active=self._waveform.is_active)  # → DOMAIN
+    readings = [
+        HeartRateReading(device_id=..., value=hr,                   # DOMAIN entity, built here
+                          seq=self._next_seq("heart_rate"), ts=ts),
+        ...
+    ]
+    await self._publish_or_buffer(readings)                         # APPLICATION, internal
+
+async def _publish_or_buffer(self, readings):
+    if self._state_machine.status == DeviceStatus.STREAMING:        # → DOMAIN: ConnectionStateMachine
+        for reading in readings:
+            await self._sink.publish(reading)                       # → PORT: ReadingsSink (interface only)</code></pre>
+      </div>
+
+      <div class="code-block">
+        <figcaption><span class="tag tag-adapters">adapter</span><span class="code-path">adapters/mock_ble_sink.py — MockBleReadingsSink.publish(), implements ReadingsSink</span></figcaption>
+        <pre><code>async def publish(self, reading) -&gt; None:
+    frame = gatt_codec.encode_reading(reading)                       # → ADAPTER: gatt_codec (encoding)
+    for client in list(self._clients):
+        await client.send(frame)                                     # real I/O — websockets library</code></pre>
+      </div>
+
+      <div class="code-block">
+        <figcaption><span class="tag tag-delivery">delivery</span><span class="code-path">delivery/cli.py — composition root</span></figcaption>
+        <pre><code>sink = MockBleReadingsSink()
+use_case = SamplingUseCase(..., sink=sink, ...)                       # DELIVERY wires APPLICATION to a concrete ADAPTER</code></pre>
+      </div>
+
+      <p style="max-width:var(--measure);"><strong>The dependency rule, made checkable:</strong> <code>application/sampling.py</code> has exactly one import from outside <code>domain/</code> and <code>application/</code> — none. Run <code>grep "^from adapters" application/sampling.py</code> and it matches nothing. <code>SamplingUseCase</code>'s constructor parameter is typed as the <code>ReadingsSink</code> <em>Protocol</em>; at runtime it happens to receive a <code>MockBleReadingsSink</code>, but the application code has no idea that class exists.</p>
+
+      <h3 class="subsection-title" style="max-width:var(--measure);">8.2 Feature: that same reading arriving in the browser (SDK → companion app)</h3>
+
+      <div class="code-block">
+        <figcaption><span class="tag tag-adapters">adapter</span><span class="code-path">sdk/src/adapters/protocol.js</span></figcaption>
+        <pre><code>function decodeHeartRate(view) {
+  return heartRateReading(view.getUint8(1), view.getUint16(2, true))  // → DOMAIN: models.heartRateReading(), pure function
+}</code></pre>
+      </div>
+
+      <div class="code-block">
+        <figcaption><span class="tag tag-adapters">adapter</span><span class="code-path">sdk/src/adapters/MockTransport.js, implements Transport</span></figcaption>
+        <pre><code>ws.onmessage = (event) =&gt; {
+  if (!notificationCallback) return
+  let reading
+  try {
+    reading = decode(new Uint8Array(event.data))                     // decoding happens here — bytes never leave this file
+  } catch {
+    return                                                            // malformed frame: dropped, same as a lost BLE packet
+  }
+  notificationCallback(reading)                                       // WearableClient receives a decoded reading, never bytes
+}</code></pre>
+      </div>
+
+      <div class="code-block">
+        <figcaption><span class="tag tag-application">application</span><span class="code-path">sdk/src/application/WearableClient.js</span></figcaption>
+        <pre><code>constructor({ transport }) {
+  this._transport = transport                                      // PORT, injected — never `new MockTransport()`
+  this._transport.onNotification((reading) =&gt; this._handleNotification(reading))
+}
+
+_handleNotification(reading) {                                      // no decode() call — application never touches a byte
+  const { type, seq, ...fields } = reading
+  const missedCount = this._trackSeqGap(type, seq)                  // APPLICATION-owned state
+  this._emit(type, { ...fields, seq, missedCount, ts: Date.now() })  // fan out to registered callbacks
+}</code></pre>
+      </div>
+
+      <div class="code-block">
+        <figcaption><span class="tag tag-adapters">adapter</span><span class="code-path">companion-app/src/adapters/wearableClientDeviceConnection.js, implements DeviceConnection</span></figcaption>
+        <pre><code>client.on('heartRate', (r) =&gt;
+  onReading({ characteristic: 'heart_rate', value: r.bpm, ts: r.ts }))  // translates SDK shape → app's internal shape</code></pre>
+      </div>
+
+      <div class="code-block">
+        <figcaption><span class="tag tag-application">application</span><span class="code-path">companion-app/src/application/useLiveView.js</span></figcaption>
+        <pre><code>disconnectRef.current = deviceConnection(deviceId, {                // PORT, injected by delivery/App.jsx
+  onReading: (reading) =&gt; {
+    dispatch({ type: 'reading-received', reading })                 // → DOMAIN: liveViewReducer, via React dispatch
+    batcher.push(reading)                                            // → DOMAIN: readingBatcher
+  },
+  onStatusChange: (status) =&gt; dispatch({ type: 'status-changed', status }),
+})</code></pre>
+      </div>
+
+      <div class="code-block">
+        <figcaption><span class="tag tag-domain">domain</span><span class="code-path">companion-app/src/domain/liveViewState.js — pure, no I/O, no React</span></figcaption>
+        <pre><code>function applyReading(state, reading) {
+  switch (reading.characteristic) {
+    case 'heart_rate': return { ...state, currentHr: reading.value, lastUpdated: reading.ts }
+    ...
+  }
+}</code></pre>
+      </div>
+
+      <div class="code-block">
+        <figcaption><span class="tag tag-delivery">delivery</span><span class="code-path">companion-app/src/delivery/LiveScreen.jsx — dumb, reads state only</span></figcaption>
+        <pre><code>&lt;span className="hr-value"&gt;{currentHr ?? '--'}&lt;/span&gt;</code></pre>
+      </div>
+
+      <p style="max-width:var(--measure);"><strong>What crossed which boundary:</strong> the SDK's <code>application</code> layer (<code>WearableClient</code>) called into its own <code>domain</code> (<code>decode</code>) directly — application-depending-on-domain is expected, not a violation. The companion app's <code>application</code> layer (<code>useLiveView</code>) never imported <code>wearableClientDeviceConnection.js</code> — it received <code>deviceConnection</code> as a parameter; <code>delivery/App.jsx</code> is the only file that imports both <code>useLiveView</code> and the concrete adapter and wires them together.</p>
+
+      <h3 class="subsection-title" style="max-width:var(--measure);">8.3 Feature: the same reading, persisted to the cloud</h3>
+
+      <div class="code-block">
+        <figcaption><span class="tag tag-application">application</span><span class="code-path">companion-app/src/application/useLiveView.js — same hook, continued</span></figcaption>
+        <pre><code>const flushTimer = setInterval(() =&gt; {
+  const batch = batcher.flush()                                     // → DOMAIN: readingBatcher
+  if (batch.length &gt; 0) backendClient.postReadings(deviceId, batch)  // → PORT: BackendClient
+}, FLUSH_INTERVAL_MS)</code></pre>
+      </div>
+
+      <div class="code-block">
+        <figcaption><span class="tag tag-adapters">adapter</span><span class="code-path">companion-app/src/adapters/backendClient.js, implements BackendClient</span></figcaption>
+        <pre><code>await fetch(`${baseUrl}/ingest`, { method: 'POST', body: JSON.stringify(body) })</code></pre>
+      </div>
+
+      <div class="code-block">
+        <figcaption><span class="tag tag-delivery">delivery</span><span class="code-path">backend/delivery/main.py</span></figcaption>
+        <pre><code>@app.post("/ingest", dependencies=[Depends(require_auth)])
+def ingest(request: IngestRequest) -&gt; IngestResponse:                # Pydantic — shape validation only
+    readings = [Reading(device_id=..., characteristic=r.characteristic, value=r.value, ts=r.ts)
+                for r in request.readings]                           # DOMAIN entities, built here
+    result = ingest_readings(request.device_id, readings)             # → APPLICATION: IngestReadings.__call__
+    return IngestResponse(accepted=result.accepted, rejected=result.rejected)</code></pre>
+      </div>
+
+      <div class="code-block">
+        <figcaption><span class="tag tag-application">application</span><span class="code-path">backend/application/ingest.py</span></figcaption>
+        <pre><code>class IngestReadings:
+    def __call__(self, device_id, readings):
+        for reading in readings:
+            try:
+                validate_reading(reading)                            # → DOMAIN: pure business-rule check
+            except InvalidReadingError:
+                rejected += 1; continue
+            self._readings_repo.add(reading)                          # → PORT: ReadingsRepository
+        self._devices_repo.touch(device_id, self._clock.now())         # → PORT: DevicesRepository, → PORT: Clock</code></pre>
+      </div>
+
+      <div class="code-block">
+        <figcaption><span class="tag tag-adapters">adapter</span><span class="code-path">backend/adapters/sqlalchemy_repositories.py, implements ReadingsRepository</span></figcaption>
+        <pre><code>class SqlAlchemyReadingsRepository:
+    def add(self, reading):
+        with SessionLocal() as session:
+            session.add(ReadingRow(device_id=reading.device_id, ...))   # real SQLAlchemy I/O
+            session.commit()</code></pre>
+      </div>
+
+      <p style="max-width:var(--measure);"><strong>What crossed which boundary:</strong> <code>IngestReadings</code> (application) calls <code>validate_reading</code> (domain) directly — again, expected. It never imports <code>SqlAlchemyReadingsRepository</code> — its constructor takes <code>readings_repo: ReadingsRepository</code>, the Protocol; <code>backend/delivery/main.py</code> is the composition root that builds the real repository and injects it. Same shape, same rule, three languages, enforced identically in every one.</p>
+    </section>
+
+    <section id="s9" class="wide">
+      <h2 class="section-title"><span class="num">09</span>Testing strategy</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Component</th><th>Unit tests</th><th>Integration tests</th><th style="width:6.5rem;">Covered by</th></tr></thead>
+        <tbody>
+          <tr><td><code>firmware-simulator/</code></td><td>domain (waveform, state machine, buffer), application (sampling — seq/status/control handling)</td><td>binary-frame wire round-trip against a real WebSocket</td><td class="num">33 tests</td></tr>
+          <tr><td><code>sdk/</code></td><td>protocol codec byte layouts + malformed-input rejection; <code>WearableClient</code> against a fake <code>Transport</code></td><td><em>deliberately none automated — see below</em></td><td class="num">23 tests</td></tr>
+          <tr><td><code>companion-app/</code></td><td>reducer, batcher, one component smoke test</td><td>—</td><td class="num">12 tests</td></tr>
+          <tr><td><code>backend/</code></td><td>domain validation, use cases against fake repos</td><td>SQLAlchemy round-trip, FastAPI <code>TestClient</code></td><td class="num">14 tests</td></tr>
+        </tbody>
+      </table></div>
+      <p style="max-width:var(--measure);"><strong>82 automated tests total.</strong> The SDK's cross-process integration path (<code>WearableClient</code> talking to a <em>real</em> running firmware simulator) is deliberately <strong>not</strong> an automated test — spinning up a Python subprocess inside a JS test run adds real flakiness for little gain. Instead, <code>sdk/examples/standalone-demo.js</code> run manually against a live simulator is both the integration proof and the literal artifact the milestone plan's demo criterion asks for. This is a documented scope choice, not an oversight.</p>
+      <p style="max-width:var(--measure);"><strong>Manual, live verification is not optional</strong> — it's the step that actually found every bug listed in §6.1, none of which any automated test caught. At every milestone: start the real stack, click through the actual demo path, and specifically try to break the reconnect/disconnect and multi-client edges, not just the happy path.</p>
+    </section>
+
+    <section id="s10" class="wide">
+      <h2 class="section-title"><span class="num">10</span>Known limitations, out of scope, and where to look next</h2>
+      <p style="max-width:var(--measure);"><strong>Explicitly out of scope for this POC:</strong></p>
+      <ul style="max-width:var(--measure);">
+        <li>Real BLE radio (the transport is always mocked; Safari on iOS has no Web Bluetooth support at all, so a real BLE transport could never be reached from this web app regardless — a native/React Native wrapper would be required)</li>
+        <li>Sleep, SpO2</li>
+        <li>Analytics, trends, alerts (M4 — Flex)</li>
+        <li>Multi-user, admin/fleet view (M5 — Flex)</li>
+        <li>Real OTA/DFU (Control Point stub only)</li>
+        <li>Connection-parameter negotiation beyond illustrative defaults</li>
+        <li>A native or React Native companion app</li>
+      </ul>
+      <p style="max-width:var(--measure);"><strong>Map of the rest of the docs</strong>, if a claim above needs more depth:</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th style="width:22%">Doc</th><th>What's there</th></tr></thead>
+        <tbody>
+          <tr><td><code>01_Architecture_Overview.md</code></td><td>The 8-layer reference architecture, POC assumptions, the lean-vs-upgrade table in full</td></tr>
+          <tr><td><code>03_Technical_PRD_Firmware_Simulator.md</code></td><td>The full GATT profile spec (§4) and power/memory considerations (§8)</td></tr>
+          <tr><td><code>04_Technical_PRD_Companion_App.md</code></td><td>Screens, functional/non-functional requirements</td></tr>
+          <tr><td><code>05_Technical_PRD_Backend_Cloud.md</code></td><td>Full data model, API surface, non-functional requirements</td></tr>
+          <tr><td><code>08_Engineering_Principles_Clean_Architecture.md</code></td><td>The clean-architecture rule in full, with the original worked example (a 148bpm alert)</td></tr>
+          <tr><td><code>09_Block_Diagrams.md</code></td><td>Every component's internal block diagram, milestone by milestone</td></tr>
+          <tr><td><code>12_Technical_PRD_SDK.md</code></td><td>The SDK's original spec</td></tr>
+          <tr><td><code>10</code>/<code>11</code>/<code>13_Milestone_*_Explained.md</code></td><td>Narrative walkthroughs per milestone, with exact demo scripts</td></tr>
+          <tr><td><code>00_Journey_Log.md</code></td><td>The complete, unedited history of every decision, setback, and fix, in the order it actually happened</td></tr>
+        </tbody>
+      </table></div>
+      <p style="max-width:var(--measure);"><strong>To run it:</strong> <code>./scripts/run_demo.sh</code> (all three services together), or see <code>docs/13_Milestone_3_Explained.md</code> §7 for the manual per-terminal version and the SDK's standalone demo command.</p>
+    </section>
+
+    <footer class="doc-footer">
+      Smart Wearables Platform — System Design Document v1. Generated alongside the implementation; personalize before submitting.
+    </footer>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+  (function () {
+    // Renders <pre class="mermaid"> blocks when opened as a plain file in a browser
+    // (a hosted Artifact renders these natively and won't even load this script — see below).
+    if (!window.mermaid) return;
+    mermaid.initialize({ startOnLoad: false, securityLevel: 'loose', theme: 'base' });
+    mermaid.run({ querySelector: 'pre.mermaid' }).then(function () {
+      // Mermaid ships each SVG as width:100% (shrink-to-fit its container), which
+      // squashes a wide diagram down to near-illegibility. Pin every SVG back to its
+      // own native pixel size so the card scrolls instead of shrinking the diagram.
+      document.querySelectorAll('.mermaid-card svg').forEach(function (svg) {
+        var vb = svg.viewBox && svg.viewBox.baseVal;
+        if (vb && vb.width && vb.height) {
+          svg.setAttribute('width', vb.width);
+          svg.setAttribute('height', vb.height);
+          svg.style.maxWidth = 'none';
+        }
+      });
+    });
+  })();
+</script>
+<script>
+  (function () {
+    var toggle = document.getElementById('nav-toggle');
+    var sidebar = document.getElementById('toc-sidebar');
+    if (toggle && sidebar) {
+      toggle.addEventListener('click', function () {
+        var open = sidebar.classList.toggle('open');
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      sidebar.querySelectorAll('a').forEach(function (a) {
+        a.addEventListener('click', function () { sidebar.classList.remove('open'); });
+      });
+    }
+
+    var links = Array.prototype.slice.call(document.querySelectorAll('.toc a'));
+    var sections = links
+      .map(function (a) { return document.querySelector(a.getAttribute('href')); })
+      .filter(Boolean);
+
+    if ('IntersectionObserver' in window && sections.length) {
+      var observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          var id = entry.target.id;
+          links.forEach(function (a) {
+            a.classList.toggle('active', a.getAttribute('href') === '#' + id);
+          });
+        });
+      }, { rootMargin: '-15% 0px -70% 0px', threshold: 0 });
+      sections.forEach(function (s) { observer.observe(s); });
+    }
+  })();
+</script>
+</body>
+</html>

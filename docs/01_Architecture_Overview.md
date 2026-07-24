@@ -16,15 +16,18 @@ Every commercial wearable platform (Fitbit, Whoop, Garmin, Oura) converges on th
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│  L7  Admin / Analytics Dashboard   (ops view, device fleet, cohort)  │
+│  L8  Admin / Analytics Dashboard   (ops view, device fleet, cohort)  │
 ├─────────────────────────────────────────────────────────────────────┤
-│  L6  Analytics & Insight Engine    (trends, scoring, alerts, ML)     │
+│  L7  Analytics & Insight Engine    (trends, scoring, alerts, ML)     │
 ├─────────────────────────────────────────────────────────────────────┤
-│  L5  Cloud Backend & Data Platform (ingestion, storage, APIs, auth)  │
+│  L6  Cloud Backend & Data Platform (ingestion, storage, APIs, auth)  │
 ├─────────────────────────────────────────────────────────────────────┤
-│  L4  Mobile Companion App          (pairing, sync, viz, notif.)      │
+│  L5  Mobile Companion App          (pairing, sync, viz, notif.)      │
 ├─────────────────────────────────────────────────────────────────────┤
-│  L3  Connectivity                  (BLE GATT, OTA, provisioning)     │
+│  L4  SDK                           (reusable client library that     │
+│                                      abstracts BLE for app authors)  │
+├─────────────────────────────────────────────────────────────────────┤
+│  L3  Connectivity                  (BLE GATT protocol, OTA)          │
 ├─────────────────────────────────────────────────────────────────────┤
 │  L2  Firmware                      (RTOS, sensor drivers, on-device  │
 │                                      processing, power management)  │
@@ -33,7 +36,7 @@ Every commercial wearable platform (Fitbit, Whoop, Garmin, Oura) converges on th
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-Data flows up (sensor → insight) and control flows down (OTA updates, config, alerts).
+Data flows up (sensor → insight) and control flows down (OTA updates, config, alerts). **L4 (SDK) is new as of 2026-07-16**, added once the real assignment brief made clear that "a reusable SDK that abstracts BLE communication" is its own required deliverable, not something the mobile app can just do inline — see §7.
 
 ## 3. Component breakdown
 
@@ -41,11 +44,12 @@ Data flows up (sensor → insight) and control flows down (OTA updates, config, 
 |---|---|---|---|---|
 | L1 | Hardware | Sense raw signals, house battery/radio | MCU (nRF52/ESP32), PPG (MAX30102-class), accelerometer (ADXL345-class) | Simulated — see §5 |
 | L2 | Firmware | Sample sensors, filter/derive metrics (HR from PPG, steps from accel), manage power, buffer data, expose BLE GATT server | RTOS (Zephyr/FreeRTOS), C/C++ | Simulator: real firmware-style code (state machine, sampling loop, GATT profile) running on a device emulator or as a standalone service — not on physical silicon |
-| L3 | Connectivity | Pairing/bonding, BLE GATT data + control characteristics, OTA (DFU), reconnection/backoff | BLE 5.x, GATT, secure pairing | Emulated BLE transport (local socket/WebSocket standing in for the radio link) |
-| L4 | Mobile App | Discover/pair device, pull data over BLE, local cache for offline, push to cloud, show real-time + historical views, push notifications | iOS/Android or cross-platform (Flutter/RN) | Full app, talking to the simulated device layer exactly as it would a real one |
-| L5 | Cloud Backend | Ingest device data (REST/MQTT), auth device + user identity, validate/normalize, store time-series + relational data, expose APIs to app and dashboard | API Gateway + compute (Lambda/containers), IoT broker (MQTT), time-series DB (Timestream/InfluxDB), relational DB (Postgres) for user/device metadata, object storage for raw blobs | Built for real, cloud-hosted |
-| L6 | Analytics/Insights | Compute daily/weekly trends, resting HR, sleep stages, anomaly/threshold alerts, (optional) ML scoring | Batch/stream jobs, scheduled functions, simple ML (rule-based → model later) | Built for real, scoped to 2-3 metrics |
-| L7 | Admin Dashboard | Fleet/device health, cohort-level analytics, debugging tool for support/ops | Web dashboard (React + charts) | Built for real, minimal |
+| L3 | Connectivity | A real GATT profile — services/characteristics, binary encoding, MTU-aware framing, notify/write semantics, reconnection/backoff | BLE 5.x, GATT, secure pairing | Protocol is fully specified (see `03_Technical_PRD_Firmware_Simulator.md` §4) and runs over a mocked transport (no radio hardware) — the design is real even though the link isn't |
+| L4 | SDK | Reusable client library exposing a transport-agnostic API (`connect`, `on('heartRate', ...)`, etc.) over the L3 protocol, so app authors never touch raw BLE/transport details | Native (Swift/Kotlin) or cross-platform (JS/TS, Rust+bindings) in production | JS/TS package (`sdk/`) — see `12_Technical_PRD_SDK.md` — wrapping a mock transport now, a real BLE transport later, same public API either way |
+| L5 | Mobile App | Discover/pair device via the SDK, cache for offline, push to cloud, show real-time + historical views, push notifications | iOS/Android or cross-platform (Flutter/RN) | Web app (documented stand-in — see §7), consuming the SDK exactly as a native app would |
+| L6 | Cloud Backend | Ingest device data (REST/MQTT), auth device + user identity, validate/normalize, store time-series + relational data, expose APIs to app and dashboard | API Gateway + compute (Lambda/containers), IoT broker (MQTT), time-series DB (Timestream/InfluxDB), relational DB (Postgres) for user/device metadata, object storage for raw blobs | Built for real, cloud-hosted |
+| L7 | Analytics/Insights | Compute daily/weekly trends, resting HR, sleep stages, anomaly/threshold alerts, (optional) ML scoring | Batch/stream jobs, scheduled functions, simple ML (rule-based → model later) | Built for real, scoped to 2-3 metrics |
+| L8 | Admin Dashboard | Fleet/device health, cohort-level analytics, debugging tool for support/ops | Web dashboard (React + charts) | Built for real, minimal |
 
 ## 4. End-to-end data flow
 
@@ -79,9 +83,10 @@ Decision rule (per Agnivo): **start with whatever is least effort but still genu
 | Component | v1 (lean, build first) | Upgrade path (only if time permits) |
 |---|---|---|
 | Metrics | Heart rate + step count only | Add sleep (accel stillness windows), then SpO2 |
-| Firmware layer | Standalone simulator service (state machine + synthetic waveforms), speaking a GATT-shaped message contract over a plain transport | Swap transport for real BLE peripheral emulation; eventually port the same state machine to C/Zephyr on QEMU/Renode or real MCU |
-| Connectivity | WebSocket/local socket standing in for BLE | Real BLE (BlueZ or platform BLE stack) |
-| Companion app | Web app (React) — fastest to build/demo, zero app-store/pairing friction | Wrap as React Native/Flutter, or native app with real BLE central |
+| Firmware layer | Standalone simulator service (state machine + synthetic waveforms), speaking a real GATT profile over a plain transport | Swap transport for real BLE peripheral emulation; eventually port the same state machine to C/Zephyr on QEMU/Renode or real MCU |
+| Connectivity (BLE protocol) | **Real GATT profile, mocked radio** — services/characteristics/UUIDs, binary encoding, MTU framing, notify/write semantics all genuinely designed (see `03_...` §4), carried over a local socket instead of an actual radio | Same protocol, real BlueZ/platform BLE stack underneath — the protocol design doesn't change, only what carries its bytes |
+| SDK | JS/TS package wrapping the mocked transport behind a transport-agnostic public API (`connect`, `on(event, cb)`, `sendControl`) | Swap the internal transport adapter for a real BLE central library (Web Bluetooth / react-native-ble-plx); public API unchanged |
+| Companion app | Web app (React), consuming the SDK — fastest to build/demo, zero app-store/pairing friction | Wrap as React Native/Flutter, still consuming the same SDK |
 | Backend | Single lightweight service (FastAPI/Express) + Postgres/SQLite, plain REST ingestion | Managed IoT broker (MQTT/AWS IoT Core), time-series DB (Timestream/InfluxDB) |
 | Auth | Single demo user/device, simple token | Multi-user auth (Cognito/Auth0), device provisioning flow |
 | Analytics | Rule-based daily aggregates + threshold alert | Sleep staging, anomaly detection, ML scoring |
@@ -93,10 +98,10 @@ This resolves the open questions from the first draft — decisions below.
 
 - **Metrics scope:** heart rate + steps for the walking skeleton; sleep and SpO2 added in later milestones.
 - **Firmware simulation:** a standalone service (not a full embedded toolchain) for v1, since it's fastest and the app/cloud can't tell the difference; the embedded-emulator route is a stretch goal.
-- **Mobile app:** a web app first, not native — avoids app-store and OS-permission overhead while still exercising the same data flow a real BLE-connected app would.
+- **Mobile app:** a web app, not native — confirmed after the real brief arrived and explicitly weighed the trade-off (the brief says "mobile application," but allows simulation/mocking generally, and the SDK/BLE-protocol work matters far more to evaluation than the app's shell technology). Documented here as a deliberate, discussed decision, not an assumption.
+- **BLE protocol (2026-07-16, post-brief):** the real assignment brief bolds "BLE communication protocol" and lists it as a top evaluation criterion, so what was originally a cosmetic "GATT-shaped JSON" contract (M1/M2) is being upgraded to a genuinely specified GATT profile — real service/characteristic UUIDs, binary (not JSON) encoding, MTU-aware framing, notify semantics — while keeping the radio itself mocked, which the brief explicitly allows. See `03_Technical_PRD_Firmware_Simulator.md` §4.
+- **SDK (2026-07-16, post-brief):** "a reusable SDK that abstracts BLE communication" is its own required deliverable in the real brief and was missing from the original plan entirely. Added as a new component (L4) — see `12_Technical_PRD_SDK.md`. Scoped as milestone M3, before analytics, since it's more heavily weighted in evaluation.
 
 ---
 
 **Standing engineering rules for implementation:** all code follows clean/hexagonal architecture (see [08_Engineering_Principles_Clean_Architecture.md](./08_Engineering_Principles_Clean_Architecture.md)) so any layer or component can be replaced or debugged in isolation — this is what makes the lean-v1-then-upgrade table above actually cheap to execute. Data flow per module is diagrammed in [09_Block_Diagrams.md](./09_Block_Diagrams.md). Project history is tracked continuously in [00_Journey_Log.md](./00_Journey_Log.md).
-
-*Next: master PRD + per-component technical PRDs, then wireframes, then milestone plan.*

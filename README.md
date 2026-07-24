@@ -8,8 +8,9 @@ Interview-assignment POC: a simulated fitness wearable → companion web app →
 wearables-poc/
 ├── docs/                 # architecture, PRDs, wireframes, milestones, journey log
 ├── firmware-simulator/   # stands in for device firmware (see docs/03_...)
+├── sdk/                  # reusable client library abstracting the BLE protocol (see docs/12_...)
 ├── backend/              # ingestion, storage, analytics API (see docs/05_...)
-├── companion-app/        # web app (see docs/04_...)
+├── companion-app/        # web app, "Pulse" (see docs/04_...)
 ├── docker-compose.yml    # optional Postgres, for later (see below)
 ├── .env.example
 └── .gitignore
@@ -58,34 +59,51 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### Companion app
-
-Not scaffolded yet on purpose — a hand-written `package.json` is more likely to drift from what Vite actually expects than just running its generator. When you're ready (Milestone 1):
+### SDK
 
 ```bash
-npm create vite@latest companion-app -- --template react
-cd companion-app
+cd sdk
 npm install
-npm install -D vitest @testing-library/react @testing-library/jest-dom
 ```
 
-See `companion-app/README.md` for the same instructions in place.
+### Companion app
+
+Depends on `sdk/` as a local file dependency (`file:../sdk` in `package.json`) — install the SDK first.
+
+```bash
+cd companion-app
+npm install
+cp .env.example .env   # simulator/backend URLs; defaults match the local setup above
+```
+
+## Running the demo
+
+**Single command** (once the one-time environment setup above is done):
+
+```bash
+./scripts/run_demo.sh
+```
+
+Starts the firmware simulator, backend, and companion app together, then open `http://localhost:5173`. Ctrl-C stops all three cleanly. See [`docs/11_Milestone_2_Explained.md`](./docs/11_Milestone_2_Explained.md) §7 for what to click through once it's running (including the persistence-proof step).
+
+If a port's already in use from a previous run that didn't shut down cleanly: `lsof -i :8765 -i :8000 -i :5173` to find the stray process, then `kill -9 <PID>`.
+
+**Three separate terminals** (useful when you want to watch each component's logs on its own, or restart just one): see the same doc, same section, for the manual per-terminal commands.
 
 ## Should you use Docker?
 
 Only for infrastructure, not for the app code itself — containerizing Python/Node during development just slows down the edit-run loop for no benefit at this scale. Concretely:
 
-- **Now (M1–M3):** run the firmware simulator, backend, and app directly with the local runtimes above. The backend defaults to SQLite — a single file, zero install, nothing to start or stop.
+- **Now (M1–M3):** run the firmware simulator, backend, and app directly with the local runtimes above (`./scripts/run_demo.sh`, or the three terminals). The backend defaults to SQLite — a single file, zero install, nothing to start or stop.
 - **Later (M4, or whenever you want Postgres parity):** `docker compose up -d` starts Postgres (+ Adminer for poking at it) and you flip `DATABASE_URL` in `backend/.env` — see `.env.example`. This is exactly the "adapter swap" the clean-architecture doc describes: the application code doesn't change, only which adapter/config it's pointed at.
-- **If you want a single command that spins up the whole stack for a demo,** that's the point to add a `docker-compose.yml` service per component (backend, app) alongside Postgres — worth doing once the code exists, not before.
 
 ## Testing
 
 - `pytest` in `backend/` and `firmware-simulator/`, with two markers (see each component's `pytest.ini`):
   - `unit` — domain/application layers, no I/O, fast.
   - `integration` — adapter-level tests that hit a real DB/transport.
-- `vitest` in `companion-app/` once scaffolded.
+- `vitest` in `companion-app/` and `sdk/`.
 
 ## What's next
 
-Implementation, milestone by milestone, via Claude Code — see [`docs/07_Milestone_Plan.md`](./docs/07_Milestone_Plan.md) for the sequence and demo criteria for each.
+M1 (walking skeleton), M2 (cloud persistence), and M3 (BLE protocol + SDK) are done and demoed. The remaining path per [`docs/07_Milestone_Plan.md`](./docs/07_Milestone_Plan.md): a system-review pass and the demo video. M4 (analytics/trends) and M5 (multi-user/admin) are Flex — attempted only if there's time left over.

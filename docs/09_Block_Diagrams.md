@@ -9,6 +9,8 @@ Rendered as Mermaid so they display natively once this repo is on GitHub. Each c
 
 **Updated 2026-07-16 (M3):** the SDK is now a real box, not a label on the WebSocket link — see §8 for its internals.
 
+**Corrected 2026-07-24:** this diagram previously drew the M4 chain (daily aggregate job, threshold rules, an alerts store, a Trends/Alerts UI) as solid, already-built boxes. None of that exists — only M1–M3 is real (Onboarding + Live screens; `POST /ingest` + `GET /readings`, nothing else). Redrawn below to show only what's built as solid, with the M4 additions as dotted upgrade-path boxes per this doc's own "Reading these diagrams" convention at the bottom.
+
 ```mermaid
 flowchart LR
     subgraph DEV["Firmware Simulator (Device)"]
@@ -20,34 +22,37 @@ flowchart LR
     SINK -->|"binary GATT payloads<br/>(docs/03 §4)"| SDK
 
     subgraph SDKX["SDK (sdk/)"]
-        SDK["MockTransport (adapter)"] --> PROTO["protocol/ decode (domain)"]
-        PROTO --> WC["WearableClient (application/facade)"]
+        SDK["MockTransport (adapter)<br/>owns encode/decode too"] --> WC["WearableClient (application/facade)"]
     end
 
     WC -->|"typed events: heartRate,<br/>stepCount, batteryLevel, ..."| CONN
 
-    subgraph APPX["Companion App"]
-        CONN["DeviceConnection adapter<br/>(wraps WearableClient)"] --> VS["View State (domain/application)"]
-        VS --> UI["Live / Trends / Alerts UI (delivery)"]
+    subgraph APPX["Companion App (\"Pulse\")"]
+        CONN["wearableClientDeviceConnection<br/>(adapter, wraps WearableClient)"] --> VS["LiveViewState (domain/application)"]
+        VS --> UI["Onboarding / Live UI (delivery)"]
     end
 
-    CONN -->|"batched readings, REST v1"| ING
+    CONN -->|"batched readings, REST"| ING
 
-    subgraph BE["Backend / Cloud"]
-        ING["Ingest Use Case (application)"] --> REPO[("Readings Store (adapter)")]
-        REPO --> AGGJOB["Daily Aggregate Job (application)"]
-        AGGJOB --> RULES["Threshold Rules (domain)"]
-        RULES --> ALERTS[("Alerts Store (adapter)")]
-        REPO --> QAPI["Query API (delivery)"]
-        ALERTS --> QAPI
+    subgraph BE["Backend"]
+        ING["IngestReadings (application)"] --> REPO[("SQLite/Postgres (adapter)")]
+        REPO --> QAPI["GET /readings (delivery)"]
     end
 
-    QAPI -->|"trends & alerts"| VS
+    QAPI -->|"latest-on-load snapshot"| VS
+
+    REPO -.-> AGGJOB["Daily Aggregate Job (M4, not built)"]
+    AGGJOB -.-> RULES["Threshold Rules (M4, not built)"]
+    RULES -.-> ALERTS[("Alerts Store (M4, not built)")]
+    ALERTS -.-> TRENDSUI["Trends / Alerts UI (M4, not built)"]
+    TRENDSUI -.-> VS
 ```
 
 ## 2. Firmware simulator — internal blocks
 
 **Updated 2026-07-22 (M3.1):** the wire contract is now the real GATT profile (`docs/03` §4) — binary frames via `gatt_codec.py`, not JSON — and the Control Point write path is real (was a no-op through M1/M2).
+
+**Updated 2026-07-24:** `mock_ble_sink.py` used to import `SamplingUseCase` concretely to call `on_client_connected`/`on_client_disconnected`/`handle_control` — an adapter depending on a concrete application class instead of a port, the same class of gap fixed twice before in the companion app, just running in the reverse direction (adapter → application instead of application → adapter). Fixed by adding a `ConnectionEvents` port; `SamplingUseCase` satisfies it structurally (no inheritance needed, per `Protocol`), and the adapter now type-hints against the port. Diagram below corrected to show both port directions and the real call direction (adapter calls *into* `handle_control` through the port, not the other way around — the old diagram had this backwards too).
 
 ```mermaid
 flowchart TB
@@ -58,11 +63,12 @@ flowchart TB
     end
     subgraph Application
         SUC["Sampling Use Case<br/>(ticks domain on schedule,<br/>stamps per-characteristic seq,<br/>emits DeviceStatusReading on transitions)"]
-        HC["handle_control(command)<br/>-> ControlResult"]
+        HC["on_client_connected / on_client_disconnected /<br/>handle_control(command) -> ControlResult"]
     end
     subgraph "Ports (interfaces)"
-        P1["ReadingsSink"]
+        P1["ReadingsSink<br/>(use case -> adapter)"]
         P2["ClockSource<br/>(+ set_speed, runtime-adjustable)"]
+        P3["ConnectionEvents<br/>(adapter -> use case)"]
     end
     subgraph "Adapters (v1 → future)"
         CODEC["gatt_codec.py<br/>(binary encode/decode, MTU=20 enforced)"]
@@ -76,14 +82,17 @@ flowchart TB
     CTL --> HC
     SUC --> P1
     SUC --> P2
+    HC -.->|implements| P3
     P1 --> A1
     P1 -.-> A2
     P1 -.-> A3
     A1 --> CODEC
-    HC --> A1
+    A1 -->|calls, typed against the port| P3
 ```
 
 ## 3. Companion app — internal blocks
+
+**Corrected 2026-07-24:** this diagram previously showed a stale `WebSocket-to-Simulator (M1)` adapter (retired in M3.3) and a Trends/Alerts screen pair that were never built. Only two screens exist: Onboarding and Live.
 
 ```mermaid
 flowchart TB
@@ -92,17 +101,16 @@ flowchart TB
         P4["BackendClient"]
     end
     subgraph "Adapters (v1 → future)"
-        A4["WebSocket-to-Simulator (M1)"]
-        A5["REST-to-Backend (M2+)"]
-        A6["BLE-Central (future)"]
+        A4["wearableClientDeviceConnection.js<br/>(SDK-backed, since M3.3)"]
+        A5["backendClient.js (M2+)"]
+        A6["BLE-Central (future, via the SDK's own transport swap)"]
     end
     subgraph "Domain / Application"
-        VSA["View State<br/>(alert thresholds, daily totals)"]
+        VSA["liveViewState.js<br/>(currentHr, todaySteps, batteryPercent,<br/>connectionStatus, lastUpdated)"]
     end
     subgraph Delivery
-        UIA["Live Screen"]
-        UIB["Trends Screen"]
-        UIC["Alerts Screen"]
+        UIA["Onboarding"]
+        UIB["LiveScreen<br/>(+ icons.jsx, Sparkline.jsx,<br/>useRecentValues.js — visual redesign, 2026-07-24)"]
     end
 
     A4 --> P3
@@ -112,70 +120,77 @@ flowchart TB
     P4 --> VSA
     VSA --> UIA
     VSA --> UIB
-    VSA --> UIC
 ```
 
+**M4/Flex, not built:** Trends and Alerts screens (`docs/06_Wireframes.md` §3–4), and the alert-threshold/daily-totals logic they'd need — not part of `liveViewState.js` today, which only ever tracks the latest reading per characteristic.
+
 ## 4. Backend — internal blocks
+
+**Corrected 2026-07-24:** this diagram previously showed `/aggregates`, `/alerts`, `ComputeDailyAggregate`, `ListAlerts`, and an `AlertsRepository` — none of that is built, and it contradicted §7 below (the actual M2 model inventory), which already drew the real picture. Brought in line with §7: only `POST /ingest` and `GET /readings` exist.
 
 ```mermaid
 flowchart TB
     subgraph Delivery
         R1["POST /ingest"]
-        R2["GET /aggregates"]
-        R3["GET /alerts"]
+        R2["GET /readings"]
     end
     subgraph Application
         UC2["IngestReadings"]
-        UC3["ComputeDailyAggregate"]
-        UC4["ListAlerts"]
+        UC3["ListReadings"]
     end
     subgraph Domain
-        D1["Entities: Reading, Device, Alert"]
-        D2["Threshold Rules"]
+        D1["Entities: Reading, Device"]
+        D2["validate_reading<br/>(range/plausibility checks)"]
     end
     subgraph "Ports (interfaces)"
         P5["ReadingsRepository"]
-        P6["AlertsRepository"]
+        P6["DevicesRepository"]
     end
     subgraph "Adapters (v1 → future)"
-        A7["Postgres/SQLite (v1)"]
-        A8["Timestream/InfluxDB (future)"]
+        A7["SQLite (default)"]
+        A7B["Postgres (DATABASE_URL swap)"]
+        A8["Timestream/InfluxDB (future, M4+)"]
     end
 
     R1 --> UC2 --> D1 --> P5
-    R2 --> UC3 --> D1
-    UC3 --> D2 --> P6
-    R3 --> UC4 --> P6
+    UC2 --> D2
+    UC2 --> P6
+    R2 --> UC3 --> P5
     P5 --> A7
     P6 --> A7
+    A7 -.-> A7B
     P5 -.-> A8
 ```
 
+**M4/Flex, not built:** `GET /aggregates`, `GET /alerts`, `ComputeDailyAggregate`, `ListAlerts`, an `Alert` entity, threshold rules, an `AlertsRepository` — see `docs/05_Technical_PRD_Backend_Cloud.md` §3–5.
+
 ## 5. Worked example — high heart-rate alert (concrete data flow)
 
-A 148 bpm reading comes in and trips a >140 bpm threshold rule, creating an alert the app later displays. Same layers as §4, traced with real data instead of abstract labels.
+**Replaced 2026-07-24:** this section used to trace a >140 bpm alert-threshold feature — entirely hypothetical, since no alert feature exists anywhere in this codebase (it's M4/Flex). Replaced with a real worked example: an actual bug, found live, fixed, and regression-tested (journey log, 2026-07-23) — a non-first client connecting never learned it was connected, even though it was already receiving live telemetry. A truer and more interesting story than a fictional one, and it still traces one event across every layer, which is what this section is for.
+
+A second browser tab opens while the simulator is already `STREAMING` to an existing client.
 
 ```mermaid
 flowchart LR
-    subgraph Ingest["1. Ingest 148 bpm → create alert"]
+    subgraph Bug["The bug, as it shipped"]
         direction LR
-        B1["POST /ingest<br/>(Delivery)<br/>148 bpm JSON"] --> B2["IngestReadings<br/>(Application)<br/>orchestrates steps"]
-        B2 --> B3["Reading + Rule<br/>(Domain)<br/>148 &gt; 140 → Alert"]
-        B3 --> B4["Repositories<br/>(Adapters)<br/>INSERT reading + alert"]
-        B4 --> B5["200 OK<br/>(Delivery)<br/>alert_triggered: true"]
+        X1["2nd client connects<br/>(Adapter)<br/>MockBleReadingsSink"] --> X2["on_client_connected()<br/>(Application)<br/>gated behind len(clients)==1"]
+        X2 -->|"skipped — already streaming"| X3["No DeviceStatusReading<br/>broadcast to this client"]
+        X3 --> X4["App UI<br/>(Delivery)<br/>stuck on \"Connecting…\"<br/>despite live HR/steps arriving"]
     end
 
-    subgraph Fetch["2. Later: app fetches + displays"]
+    subgraph Fix["The fix, verified live"]
         direction LR
-        C1["GET /alerts<br/>(Delivery)"] --> C2["ListAlerts<br/>(Application)"]
-        C2 --> C3["AlertsRepository<br/>(Adapters)<br/>SELECT recent rows"]
-        C3 --> C4["BackendClient → UI<br/>(Companion App)<br/>renders alert banner"]
+        Y1["2nd client connects<br/>(Adapter)<br/>MockBleReadingsSink"] --> Y2["on_client_connected()<br/>(Application)<br/>always emits status now;<br/>only the state transition is guarded"]
+        Y2 --> Y3["DeviceStatusReading<br/>(Domain)<br/>broadcast to every client"]
+        Y3 --> Y4["gatt_codec.encode_reading<br/>(Adapter) → binary frame"]
+        Y4 --> Y5["SDK: decode → 'statusChange'<br/>(Adapter → Application)"]
+        Y5 --> Y6["liveViewReducer<br/>(Domain)<br/>connectionStatus: 'connected'"]
+        Y6 --> Y7["LiveScreen<br/>(Delivery)<br/>shows \"Connected\" within ~1s"]
     end
-
-    B4 -.->|"separate request, later"| C3
 ```
 
-Note the domain box (`Reading + Rule`) never touches HTTP or SQL directly — it's a pure function taking `148` in and returning an `Alert` out, which is what makes it unit-testable with no database or network in the loop. The dashed line marks a real boundary: it's not just "later in time," it's a different service (backend → companion app) meeting only at their outermost edges.
+The regression test (`test_second_client_connecting_while_already_streaming_still_gets_a_status_reading`, `firmware-simulator/tests/unit/test_sampling_use_case.py`) pins the application-layer half of this; the rest was verified live by actually reproducing the scenario — several reconnect attempts landing as clients 1–4, then a brand-new tab as client #5 — rather than trusting the fix in isolation. Same lesson as §6.1 of `docs/14_System_Design_Document.md`: every bug this project found in manual verification passed all automated tests at the time.
 
 ## 6. Milestone 1 — concrete domain models (walking skeleton)
 
@@ -301,33 +316,42 @@ Notes:
 
 Folder names below are `sdk/src/`'s actual layout — `domain`/`application`/`adapters`, the same convention as `backend/` and `firmware-simulator/`, not the `protocol/`/`client/`/`transport/` names floated before the SDK was actually built.
 
+**Updated 2026-07-24:** Agnivo spotted that `domain/protocol.js` was doing the same job as `firmware-simulator/adapters/gatt_codec.py` — wire-format encode/decode — while being classified `domain/` here and `adapters/` there. Fixed in two steps: (1) added `domain/models.js`, mirroring `firmware-simulator/domain/models.py` — plain factory functions defining what a decoded reading *means* (`heartRateReading`, `batteryLevelReading`, `stepCountReading`, `statusChangeReading`), with no wire-format knowledge; (2) moved the byte-packing logic to `adapters/protocol.js`, which now constructs `domain/models.js`'s shapes from bytes instead of inventing them inline — the same relationship `gatt_codec.py` has with `domain/models.py`.
+
+That move surfaced a second, sharper issue: `WearableClient` (application) called `decode()`/`encode*()` directly, which was fine while `protocol.js` was `domain/` (application depending on domain is normal) but became application importing a concrete adapter module the moment it moved to `adapters/` — the same class of violation just fixed in `mock_ble_sink.py`, running in the opposite direction. Fixed by pushing wire-format translation entirely into `MockTransport.js`: the `Transport` port now exchanges decoded reading objects and semantic `ControlCommand`s (`{name, params}`), never raw bytes — `WearableClient` doesn't import `protocol.js` or `models.js` at all anymore. This mirrors `mock_ble_sink.py` exactly: the adapter decodes a Control Point write into a domain command *before* calling into the use case; the use case never touches a byte.
+
 ```mermaid
 flowchart TB
-    subgraph "domain/protocol.js"
-        DEC["decode(frame) → typed reading<br/>{heartRate, stepCount, batteryLevel,<br/>statusChange, controlResponse}"]
+    subgraph "domain/models.js"
+        MDL["heartRateReading / batteryLevelReading /<br/>stepCountReading / statusChangeReading<br/>— the shape of a decoded reading, no wire knowledge"]
+    end
+    subgraph "adapters/protocol.js"
+        DEC["decode(frame) → constructs a domain/models.js shape"]
         ENC["encodeSetPlaybackSpeed / encodeRequestSync /<br/>encodeOtaStub → bytes"]
     end
-    subgraph "application/"
-        WC2["WearableClient (facade)<br/>connect, on(event, cb), sendControl, disconnect<br/>+ per-characteristic missedCount tracking"]
-        PT["Port: Transport<br/>connect, disconnect, write,<br/>onNotification, onDisconnect"]
-    end
     subgraph "adapters/MockTransport.js"
-        MT["MockTransport (v1)<br/>owns the WebSocket + reconnect backoff"]
+        MT["MockTransport (v1)<br/>owns the WebSocket + reconnect backoff<br/>+ calls decode/encode — bytes never leave this file"]
         BT["BleTransport (future — Web Bluetooth /<br/>react-native-ble-plx)"]
     end
+    subgraph "application/"
+        WC2["WearableClient (facade)<br/>connect, on(event, cb), sendControl, disconnect<br/>+ per-characteristic missedCount tracking<br/>— touches no bytes, no protocol.js, no models.js"]
+        PT["Port: Transport<br/>connect, disconnect,<br/>write(ControlCommand), onNotification(reading),<br/>onDisconnect"]
+    end
 
-    MT -->|"raw notification bytes"| PT
-    PT --> WC2
-    WC2 --> DEC
-    WC2 --> ENC --> PT --> MT
+    DEC --> MDL
+    MT --> DEC
+    ENC --> MT
+    MT -->|"decoded reading"| PT --> WC2
+    WC2 -->|"ControlCommand {name, params}"| PT --> MT
     WC2 -->|"5 typed events"| CONSUMER["Consumer<br/>(companion app, examples/standalone-demo.js, ...)"]
     PT -.-> BT
 ```
 
 Notes:
-- `domain/protocol.js` never imports `adapters/` — `WearableClient` (application) is the only thing that imports both the codec and a concrete transport, exactly mirroring the backend's domain/adapters separation in §4. It doesn't import `MockTransport` directly either, though: the transport is *injected* (constructed by whoever composes the client — the companion app's `delivery/App.jsx`, or `examples/standalone-demo.js` — same rule as everywhere else in this repo, application never imports a concrete adapter).
+- `domain/models.js` imports nothing — pure shape definitions. `adapters/protocol.js` imports `domain/models.js` (the direction the dependency rule expects: adapter depends on domain, never the reverse). `application/WearableClient.js` imports neither — it only knows the `Transport` port's shape.
+- Whoever composes the client (the companion app's `delivery/App.jsx`, or `examples/standalone-demo.js`) builds a concrete `MockTransport` and injects it — `WearableClient` never imports `MockTransport` directly, same rule enforced everywhere else in this repo.
 - **`onDisconnect` is a real port method, not in the original sketch above**: a socket can drop with no GATT notification to explain it, so `WearableClient` needs a channel for that distinct from decoded readings (`onNotification`). This is why there are two separate emitted events — `'statusChange'` (the device's own reported state, e.g. `STREAMING`/`RECONNECTING`, arriving as a normal decoded notification) and `'disconnected'` (the transport itself lost the socket) — not one conflated signal.
-- The M3 demo criterion (`07_Milestone_Plan.md`) — running `WearableClient` from a plain script with no app UI — is `sdk/examples/standalone-demo.js`: this diagram with `Consumer` being a Node script instead of the companion app; nothing else changes, which is the actual proof the abstraction works.
+- The M3 demo criterion (`07_Milestone_Plan.md`) — running `WearableClient` from a plain script with no app UI — is `sdk/examples/standalone-demo.js`: this diagram with `Consumer` being a Node script instead of the companion app; nothing else changes, which is the actual proof the abstraction works. Re-verified against a live simulator after this refactor: telemetry, `statusChange`, and a `setPlaybackSpeed(10x)` control round-trip (with the HR ramp visibly speeding up afterward) all still work.
 - `ts` on every emitted reading is stamped by `WearableClient` at receipt (`Date.now()`), not decoded from the wire — the GATT profile (`docs/03` §4.1) never encodes a timestamp, matching real BLE.
 
 ## Reading these diagrams

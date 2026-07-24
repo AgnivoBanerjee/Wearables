@@ -75,4 +75,4 @@ Low-fidelity sketches are intentional — the goal is to lock down layout/inform
 ## Notes
 
 - All four core screens (Onboarding, Live, Trends, Alerts) are needed for Milestone 1–3; Admin is deferred.
-- No visual design system yet — spacing/typography decisions deferred to implementation, since low effort/high iteration speed is the priority per the build-order principle.
+- ~~No visual design system yet — spacing/typography decisions deferred to implementation~~ **Implemented 2026-07-24**: a real visual identity now exists for the two built screens (Onboarding, Live) — dark-first "modern fitness-tech" direction (Bricolage Grotesque + IBM Plex Sans/Mono, per-metric accent colors, a pulse ring around the HR value that beats in the actual live BPM, a live HR sparkline). Confined entirely to `companion-app/src/index.css` and `delivery/` — no changes to `domain/`, `application/`, or the prop contracts here. See the journey log entry of the same date for the full rationale; Trends/Alerts/Admin stay deferred (M4+/Flex) and untouched.

@@ -5,13 +5,15 @@
 
 ## 1. Purpose
 
-The user-facing surface: shows live data from the device (simulator), then historical trends and alerts once the backend exists. Ships as a web app for v1 — deliberately not native — since the BLE layer is simulated anyway, so a native app buys realism only in appearance, not in substance, at significantly more build cost.
+The user-facing surface: shows live data from the device (simulator), then historical trends and alerts once the backend exists. Ships as a web app — a confirmed, discussed stand-in for a native mobile app (see `02_PRD_Master.md` §5), since the BLE radio is mocked regardless of app platform, and the evaluation weight is on the BLE protocol and SDK, not the app's shell technology.
 
 ## 2. v1 approach (lean)
 
-- **Stack:** React (Vite), a charting library (Recharts), plain `fetch`/WebSocket client. No mobile framework, no app-store packaging.
-- **Milestone 1:** connects directly to the firmware simulator's WebSocket, no backend involved — proves the device→app contract works.
-- **Milestone 2+:** switches to reading from/writing to the backend API instead of the device directly (the backend becomes the intermediary, as it would with a real phone app relaying BLE data to the cloud).
+- **Stack:** React (Vite), the SDK (`sdk/`, see `12_Technical_PRD_SDK.md`) for all device communication. No charting library — the Live screen's HR sparkline is a plain hand-rolled SVG polyline (`delivery/Sparkline.jsx`), matching this project's lean-dependency preference; no mobile framework, no app-store packaging.
+- **Milestone 1:** connected directly to the firmware simulator's WebSocket, no backend, no SDK yet — proved the device→app contract works.
+- **Milestone 2:** added the backend as a second path (batched ingest + latest-on-load) alongside the M1 device connection.
+- **Milestone 3 (done):** the app's direct WebSocket adapter was retired in favor of the SDK — the app calls `WearableClient.connect()`/`.on(...)` instead of managing a `WebSocket` itself. This is the point where "BLE abstraction" became concretely true: the app no longer knows the transport is a WebSocket at all, let alone that it used to speak raw JSON.
+- **Post-M3 (2026-07-24):** a full visual redesign ("Pulse" — dark-first, per-metric accent colors, a live BPM-synced pulse ring, the HR sparkline above) landed, confined entirely to `index.css` and `delivery/` — no port or use-case changes. See the journey log entry of the same date for the full rationale.
 
 ## 3. Screens (see [06_Wireframes.md](./06_Wireframes.md) for layout)
 
@@ -34,7 +36,7 @@ The user-facing surface: shows live data from the device (simulator), then histo
 
 ## 6. Upgrade path (only if time permits)
 
-Wrap the same screens in React Native or Flutter; replace the WebSocket-to-simulator connection with a real BLE central library; add push notifications for alerts instead of in-app banners.
+Wrap the same screens in React Native or Flutter, still consuming the same SDK; add push notifications for alerts instead of in-app banners. Swapping the SDK's internal transport for real BLE (see `12_Technical_PRD_SDK.md` §6) requires no change here at all — that's the point of the SDK boundary.
 
 ## 7. Out of scope (v1)
 

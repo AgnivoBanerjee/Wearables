@@ -1,37 +1,35 @@
 # Technical PRD — Backend / Cloud Platform
 
-**Status:** Draft v1
+**Status:** Built & demoed (M1–M3). Sections marked **M4/Flex** below are PRD scope, not yet built — see `07_Milestone_Plan.md`.
 **Related:** [01_Architecture_Overview.md](./01_Architecture_Overview.md), [02_PRD_Master.md](./02_PRD_Master.md)
 
 ## 1. Purpose
 
 Ingest, persist, and serve wearable data; compute derived analytics; hold the (minimal) auth and device/user metadata. This is the one layer built "for real" from the start, per the architecture doc, since it's cloud-hosted regardless of whether the device is simulated.
 
-## 2. v1 approach (lean)
+## 2. v1 approach (lean) — as built
 
-- **Stack:** single lightweight service (FastAPI or Express), Postgres (SQLite acceptable for pure local demo) — no managed IoT broker, no MQTT, plain REST ingestion.
+- **Stack:** single lightweight service, FastAPI (as built). SQLite by default, zero install; Postgres via a `DATABASE_URL` swap when wanted — no code change, the adapter-swap story `08_Engineering_Principles_Clean_Architecture.md` describes. No managed IoT broker, no MQTT, plain REST ingestion.
 - **Deployment:** one container, deployable to any cheap host (Fly.io/Render/a single EC2 instance) — not a microservices split.
-- **Auth:** a single demo user + device with a static bearer token. No OAuth flow, no multi-tenant isolation logic yet.
+- **Auth:** a single demo user + device with a static bearer token (set via config, not issued by an endpoint — see §4). No OAuth flow, no multi-tenant isolation logic yet.
 
-## 3. Data model (minimal)
+## 3. Data model
 
-- `devices`: id, owner_user_id, name, status, last_seen
-- `users`: id, name, email (demo user only for v1)
-- `readings`: id, device_id, characteristic (heart_rate/step_count/battery/status), value, ts
+Built: `devices` (id, status, last_seen), `readings` (id, device_id, characteristic, value, ts). **M4/Flex, not built:**
+
 - `daily_aggregates`: device_id, date, avg_hr, resting_hr, max_hr, total_steps, sleep_minutes (nullable until sleep is added)
 - `alerts`: id, device_id, type, message, ts, acknowledged
+- `users`: id, name, email — M5/Flex (multi-user), not the M1–M3 single-demo-user model
 
 ## 4. APIs
 
-- `POST /ingest` — app pushes a batch of readings (device+user token auth).
-- `GET /readings?from=&to=` — raw readings for a window (used sparingly; trends should hit aggregates instead).
-- `GET /aggregates?range=daily|weekly` — precomputed trend data for the app's Trends screen.
-- `GET /alerts` — recent alerts for the Alerts screen.
-- `POST /auth/login` — trivial token issuance for the single demo user (stand-in for real auth).
+Built: `POST /ingest` (app pushes a batch of readings, bearer-token auth), `GET /readings?characteristic=&limit=` (latest-per-characteristic, used for hydration-on-load — see `docs/14_System_Design_Document.md` §7.5).
 
-## 5. Analytics job
+**M4/Flex, not built** — would serve the deferred Trends/Alerts screens (`docs/06_Wireframes.md`), not the actual Onboarding/Live screens that exist today: `GET /aggregates?range=daily|weekly`, `GET /alerts`, `POST /auth/login` (real token issuance — the current token is a fixed config value, not endpoint-issued).
 
-- Scheduled (cron) or triggered-on-ingest function that recomputes `daily_aggregates` for the affected device/day, and evaluates simple threshold rules (e.g., HR > 140 bpm sustained > 30s → alert). Rule-based only for v1 — no ML.
+## 5. Analytics job — M4/Flex, not built
+
+Scheduled (cron) or triggered-on-ingest function that would recompute `daily_aggregates` for the affected device/day, and evaluate simple threshold rules (e.g., HR > 140 bpm sustained > 30s → alert). Rule-based only, no ML — same reasoning as everywhere else in this project (lean-first).
 
 ## 6. Non-functional requirements
 

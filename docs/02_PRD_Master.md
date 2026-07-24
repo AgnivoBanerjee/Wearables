@@ -1,7 +1,7 @@
 # Master PRD — Smart Wearables Platform (POC)
 
-**Status:** Draft v1
-**Related:** [01_Architecture_Overview.md](./01_Architecture_Overview.md)
+**Status:** v2 — reconciled against the real assignment brief, received 2026-07-16
+**Related:** [01_Architecture_Overview.md](./01_Architecture_Overview.md), [12_Technical_PRD_SDK.md](./12_Technical_PRD_SDK.md)
 
 ## 1. One-liner
 
@@ -17,27 +17,33 @@ A fitness-conscious individual who wants to see their heart rate and activity in
 
 ## 4. Goals
 
-- Show a complete, working data path: simulated sensor → firmware-style processing → app → cloud → analytics → back to app.
-- Make every layer's design decisions explicit and defensible (why REST vs MQTT, why web app vs native, etc.) — see [01_Architecture_Overview.md](./01_Architecture_Overview.md) §6.
+- Show a complete, working data path: simulated sensor → **a real, specified BLE protocol** → **a reusable SDK** → app → cloud → analytics → back to app.
+- Make every layer's design decisions explicit and defensible (why REST vs MQTT, why web app vs native, why this GATT profile, etc.) — see [01_Architecture_Overview.md](./01_Architecture_Overview.md) §6.
 - Ship in milestones; each milestone must produce something that can be demoed live, not just described.
-- Be explicit, at every point, about what's simulated vs. real, so the demo doesn't overclaim.
+- Be explicit, at every point, about what's simulated vs. real, so the demo doesn't overclaim — genuinely design the BLE protocol and the SDK's API even though the radio and the app's platform are both stand-ins.
 
 ## 5. Non-goals (for this POC)
 
-- Real BLE hardware / physical device.
+- Real BLE radio hardware — the protocol is real; the radio link is mocked (see [01_Architecture_Overview.md](./01_Architecture_Overview.md) §7, explicitly allowed by the brief).
 - Production-grade scale, multi-tenant security, or regulatory (HIPAA/FDA) compliance.
-- A polished native mobile app (web app stands in — see architecture doc §6).
+- A native mobile app — a web app is the confirmed stand-in (discussed and decided, not defaulted-to; see architecture doc §7). Effort goes into the BLE protocol and SDK instead, which matter more to evaluation.
 - ML-based insights (v1 analytics is rule-based).
+- Publishing the SDK to npm or an app store — it's a real package, locally consumed.
 
 ## 6. Scope: functional requirements by layer
 
 ### Device / Firmware (simulated)
 - Continuously generates realistic heart-rate and step-count data (see [03_Technical_PRD_Firmware_Simulator.md](./03_Technical_PRD_Firmware_Simulator.md)).
 - Models device state (idle, advertising, connected, streaming, low-battery) the way real firmware would.
-- Exposes data over a GATT-shaped message contract so the transport can be swapped later without touching the app.
+- Exposes data over a real GATT profile — services/characteristics, binary encoding, MTU-aware framing (§4 of the firmware PRD) — over a mocked radio, so the transport can be swapped for real BLE later without touching anything above it.
+
+### SDK (M3)
+- Abstracts the GATT profile above behind a small, documented, transport-agnostic public API.
+- Usable standalone, with no app UI — the M3 demo criterion is exactly this.
+- See [12_Technical_PRD_SDK.md](./12_Technical_PRD_SDK.md).
 
 ### Companion App (web, v1)
-- Connect to the (simulated) device and show live heart rate + step count.
+- Connect to the (simulated) device **via the SDK**, not directly, and show live heart rate + step count.
 - Show historical trend (daily/weekly) once cloud sync exists (Milestone 2+).
 - Surface a threshold alert (e.g., HR too high) when the analytics layer flags one.
 - See [04_Technical_PRD_Companion_App.md](./04_Technical_PRD_Companion_App.md).
@@ -49,23 +55,24 @@ A fitness-conscious individual who wants to see their heart rate and activity in
 
 ## 7. Success criteria (POC-level)
 
-- A live demo can show: device data appearing in the app in real time → the same data persisted and visible after a refresh/new session → a trend chart over multiple simulated days → an alert firing correctly.
-- Anyone reviewing the repo can see, in the architecture doc and technical PRDs, exactly what's simulated vs. real and why, without needing it explained verbally.
+- A live demo can show: the SDK connecting and streaming events with no app UI involved → device data appearing in the app in real time via the SDK → the same data persisted and visible after a refresh/new session → a trend chart over multiple simulated days → an alert firing correctly.
+- Anyone reviewing the repo can see, in the architecture doc and technical PRDs, exactly what's simulated vs. real and why, without needing it explained verbally — including the GATT profile and the SDK's API, both genuinely designed rather than sketched.
 - Each milestone (see [07_Milestone_Plan.md](./07_Milestone_Plan.md)) is demoable on its own — no "everything only works if you skip to the last milestone."
+- Final deliverables package includes a short demo video and a design doc covering memory/power considerations (see [03_Technical_PRD_Firmware_Simulator.md](./03_Technical_PRD_Firmware_Simulator.md) §8) — both explicit requirements in the real brief, assembled once the milestones being demoed are locked in.
 
 ## 8. Assumptions & constraints
 
 Full list in [01_Architecture_Overview.md](./01_Architecture_Overview.md) §5. Headline ones:
-- No physical hardware; firmware behavior is simulated but structured like real firmware.
-- Company's actual assignment brief/deadline hasn't arrived yet — scope defined provisionally and will be reconciled once received.
+- No physical hardware; firmware behavior is simulated but structured like real firmware, and the BLE radio link is mocked while the protocol design itself is real.
+- The real assignment brief arrived 2026-07-16 ("Build a Connected Wearable Platform") and this PRD is reconciled against it; see [01_Architecture_Overview.md](./01_Architecture_Overview.md) §7 for the specific decisions that changed as a result.
 - Lean-first build order (§6 of architecture doc): simplest viable component at every layer first, realism upgrades only if time permits.
 
 ## 9. Risks
 
 - **Scope creep across layers** — mitigated by strict milestone gating (nothing in M2 starts before M1 demos cleanly).
-- **Assignment brief arrives late with different requirements** — mitigated by keeping the architecture generic/standard rather than over-fitting to assumptions; revisit scope immediately on receipt.
+- **BLE protocol / SDK retrofit takes longer than estimated** — mitigated by the clean-architecture port/adapter split already in place for M1/M2, which bounds this to a new adapter + a new package rather than a rewrite.
 - **Over-engineering the simulator** — mitigated by defaulting to the standalone-service approach and treating the embedded-emulator route as strictly optional.
 
 ## 10. Out of scope / future work
 
-SpO2, sleep staging, native mobile app with real BLE, real embedded firmware on physical MCU, ML-based insights, multi-tenant auth, HIPAA-grade compliance, admin/fleet dashboard beyond a minimal stub.
+SpO2, sleep staging, native mobile app with real BLE, real embedded firmware on physical MCU, ML-based insights, multi-tenant auth, HIPAA-grade compliance, admin/fleet dashboard beyond a minimal stub, publishing the SDK externally.

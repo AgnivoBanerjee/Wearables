@@ -61,17 +61,27 @@ A module is not "done" if its Domain layer imports anything from Adapters or fra
 - **Ports:** `ReadingsSink` (where generated readings go), `ClockSource` (real time vs. compressed playback time).
 - **Adapters (v1 → upgrade path):** WebSocket sink now → BLE peripheral sink later → embedded HAL (Zephyr/QEMU) later still. Each swap is a new adapter; the domain and use-case code doesn't change.
 
+### SDK (added 2026-07-16, Milestone 3; codec split corrected 2026-07-24)
+A library, not a service, but the same split still pays off — it's what makes the "abstracts BLE" claim concrete rather than aspirational:
+- **Domain (`domain/models.js`):** the shape of a decoded reading — plain factory functions, no wire-format knowledge at all. (Wire encode/decode itself was originally misclassified as domain here; see below.)
+- **Adapters (`adapters/protocol.js`):** the actual GATT byte-packing — bytes in, a `domain/models.js` shape out, and back. This is adapter work, not domain, for the same reason `gatt_codec.py` is an adapter in firmware: the reason this file would ever change is "the wire format changed," not "a business rule changed."
+- **Adapters (`adapters/MockTransport.js`):** owns the WebSocket *and* calls `protocol.js`'s encode/decode directly — the `Transport` port it implements exchanges already-decoded readings and `ControlCommand`s, never raw bytes.
+- **Application (`WearableClient`, the facade):** orchestrates — takes an injected `Transport`, re-emits typed events to consumers, tracks per-characteristic `missedCount`. Touches no bytes and imports neither `protocol.js` nor `models.js`.
+- **Ports:** `Transport` (`connect`, `disconnect`, `write(ControlCommand)`, `onNotification(reading)`, `onDisconnect`).
+- **Adapters (v1 → upgrade path):** `MockTransport` now (talks to the firmware simulator's mocked-BLE endpoint) → `BleTransport` later (Web Bluetooth or a native BLE library) — same port, `WearableClient`'s code doesn't change.
+- **The correction itself is a live example of §2's two tests catching a real violation**: `protocol.js` living in `domain/` was fine on its own, but once it moved to `adapters/` (matching `gatt_codec.py`), `WearableClient` calling it directly became "application importing a concrete adapter" — caught and fixed by pushing encode/decode into `MockTransport`. See `09_Block_Diagrams.md` §8 for the full before/after.
+
 ### Companion app
-- **Domain/Application:** view-state logic (e.g., "is HR currently in an alert range," "today's step total") — independent of how data arrives or how it's rendered.
-- **Ports:** `DeviceConnection` (a data source), `BackendClient` (the API).
-- **Adapters (v1 → upgrade path):** WebSocket-to-simulator now → REST-to-backend once M2 lands → BLE-central adapter later. UI components are delivery-layer only: dumb, swappable independent of the state logic.
+- **Domain/Application:** view-state logic (`liveViewState.js` — currentHr/todaySteps/batteryPercent/connectionStatus) — independent of how data arrives or how it's rendered.
+- **Ports:** `DeviceConnection` (a data source — as of M3, backed by the SDK rather than a raw WebSocket), `BackendClient` (the API).
+- **Adapters (v1 → upgrade path):** WebSocket-to-simulator direct (M1, retired in M3) → SDK-backed connection (`wearableClientDeviceConnection.js`, M3 on) → REST-to-backend (M2). UI components are delivery-layer only: dumb, swappable independent of the state logic — including the full visual redesign done 2026-07-24, which touched only `delivery/` and `index.css`.
 
 ### Backend
-- **Domain:** entities (`Reading`, `Device`, `Alert`) and business rules (threshold evaluation, aggregate math) — no DB or HTTP code at all.
-- **Application (use cases):** `IngestReadings`, `ComputeDailyAggregate`, `ListAlerts`, etc., each orchestrating domain logic through ports.
-- **Ports:** `ReadingsRepository`, `AlertsRepository`, `Clock`.
-- **Adapters (v1 → upgrade path):** Postgres/SQLite repository now → Timestream/InfluxDB repository later; plain REST ingestion now → MQTT ingestion adapter added alongside later, without touching the ingestion use case.
-- **Delivery:** FastAPI/Express routes — thin translation from HTTP to use-case calls, nothing more.
+- **Domain:** entities (`Reading`, `Device`) and business rules (`validate_reading` — range/plausibility checks) — no DB or HTTP code at all. (`Alert` and threshold/aggregate rules are M4/Flex, not built.)
+- **Application (use cases):** `IngestReadings`, `ListReadings`, each orchestrating domain logic through ports. (`ComputeDailyAggregate`, `ListAlerts` are M4/Flex, not built.)
+- **Ports:** `ReadingsRepository`, `DevicesRepository`, `Clock`.
+- **Adapters (v1 → upgrade path):** SQLite repository now (default) → Postgres via a `DATABASE_URL` swap, no code change → Timestream/InfluxDB repository later (M4/Flex); plain REST ingestion now → MQTT ingestion adapter later (M4/Flex), without touching the ingestion use case.
+- **Delivery:** FastAPI routes (`POST /ingest`, `GET /readings`) — thin translation from HTTP to use-case calls, nothing more.
 
 ## 4. Practical payoff (worth calling out in the interview)
 
@@ -88,5 +98,7 @@ A module is not "done" if its Domain layer imports anything from Adapters or fra
   adapters/       # port implementations (DB, transport, external APIs)
   delivery/       # HTTP routes / CLI / UI entry points
 ```
+
+The SDK (`sdk/`) is a library rather than a service, but as built it uses the same generic folder names as everywhere else, not domain-specific ones: `domain/` (`models.js` — reading shapes), `application/` (`WearableClient.js`, `ports.js`), `adapters/` (`protocol.js`, `MockTransport.js`). No `delivery/` — a library's "delivery layer" is just its public exports (`index.js`).
 
 See [09_Block_Diagrams.md](./09_Block_Diagrams.md) for how this maps to actual data flow per component.

@@ -29,3 +29,7 @@ pgdata/
 .vscode/
 .idea/
 .DS_Store
+
+# Private interview-prep notes — personal study aid, never shared with the
+# interviewer even though the rest of this repo is. Keep this ignored.
+private-notes/

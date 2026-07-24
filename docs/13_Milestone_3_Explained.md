@@ -3,6 +3,8 @@
 **Status:** Landed and demoed 2026-07-23
 **Related:** [03_Technical_PRD_Firmware_Simulator.md](./03_Technical_PRD_Firmware_Simulator.md) §4, [12_Technical_PRD_SDK.md](./12_Technical_PRD_SDK.md), [09_Block_Diagrams.md](./09_Block_Diagrams.md) §2/§6/§8, [10_Milestone_1_Explained.md](./10_Milestone_1_Explained.md), [11_Milestone_2_Explained.md](./11_Milestone_2_Explained.md)
 
+**Superseded 2026-07-24:** this doc is a point-in-time narrative of M3 as it landed, and stays that way — but one path it references throughout, `sdk/src/domain/protocol.js`, was split the next day into `sdk/src/adapters/protocol.js` (the byte-level codec) and `sdk/src/domain/models.js` (the reading shapes it constructs) — `protocol.js` had been misclassified as domain when it does the same job as firmware's `adapters/gatt_codec.py`. See `09_Block_Diagrams.md` §8 for the current, accurate structure.
+
 Read the M1/M2 docs first — this covers only what's new: the wire format switching from JSON to real GATT binary, a standalone SDK, and the companion app retargeted onto it. Three sub-sessions in one doc, since they're one coherent unit of work: M3.1 (firmware → real GATT), M3.2 (build `sdk/`), M3.3 (retarget the app).
 
 ## 1. What M3 proves, in one sentence

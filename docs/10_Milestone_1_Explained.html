@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Milestone 1 Explained — Smart Wearables Platform</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%9A%B6%3C/text%3E%3C/svg%3E" />
+<style>
+  :root{
+    --paper:#F2F5F6; --ink:#101820; --muted:#57666D; --line:#D2DADD; --panel:#FFFFFF; --panel-2:#EAEEF0;
+    --domain:#0F7B8A; --domain-bg:#E3F3F4; --domain-ink:#0B4A52;
+    --application:#B4483F; --application-bg:#F7E7E5; --application-ink:#7A2F29;
+    --adapters:#96721E; --adapters-bg:#F3EAD4; --adapters-ink:#5E4713;
+    --delivery:#4A5C78; --delivery-bg:#E6EAF0; --delivery-ink:#2E3A4D;
+    --serif: "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    --sans: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono: ui-monospace,"SF Mono","Cascadia Code","Roboto Mono",Consolas,monospace;
+    --measure: 44rem;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --paper:#0D1317; --ink:#E7ECEE; --muted:#96A5AC; --line:#25323A; --panel:#131B20; --panel-2:#182029;
+      --domain:#3FBAC7; --domain-bg:#123338; --domain-ink:#BFEFF3;
+      --application:#E2897D; --application-bg:#3A211D; --application-ink:#F4CFC7;
+      --adapters:#D3A752; --adapters-bg:#332A16; --adapters-ink:#EFD8A0;
+      --delivery:#8FA6C4; --delivery-bg:#1E2733; --delivery-ink:#CBD8E8;
+    }
+  }
+  :root[data-theme="dark"]{
+    --paper:#0D1317; --ink:#E7ECEE; --muted:#96A5AC; --line:#25323A; --panel:#131B20; --panel-2:#182029;
+    --domain:#3FBAC7; --domain-bg:#123338; --domain-ink:#BFEFF3;
+    --application:#E2897D; --application-bg:#3A211D; --application-ink:#F4CFC7;
+    --adapters:#D3A752; --adapters-bg:#332A16; --adapters-ink:#EFD8A0;
+    --delivery:#8FA6C4; --delivery-bg:#1E2733; --delivery-ink:#CBD8E8;
+  }
+  :root[data-theme="light"]{
+    --paper:#F2F5F6; --ink:#101820; --muted:#57666D; --line:#D2DADD; --panel:#FFFFFF; --panel-2:#EAEEF0;
+    --domain:#0F7B8A; --domain-bg:#E3F3F4; --domain-ink:#0B4A52;
+    --application:#B4483F; --application-bg:#F7E7E5; --application-ink:#7A2F29;
+    --adapters:#96721E; --adapters-bg:#F3EAD4; --adapters-ink:#5E4713;
+    --delivery:#4A5C78; --delivery-bg:#E6EAF0; --delivery-ink:#2E3A4D;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  @media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto;} *{transition:none !important; animation:none !important;} }
+  body{ margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans); font-size:16.5px; line-height:1.65; -webkit-font-smoothing:antialiased; }
+  a{ color:var(--domain); text-decoration-thickness:1px; text-underline-offset:2px; }
+  a:focus-visible, button:focus-visible{ outline:2px solid var(--domain); outline-offset:2px; border-radius:2px; }
+  code{ font-family:var(--mono); font-size:0.88em; background:var(--panel-2); padding:0.1em 0.35em; border-radius:4px; }
+  header.topbar{ position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:1rem; padding:0.85rem 1.25rem; background:color-mix(in srgb, var(--paper) 88%, transparent); backdrop-filter:blur(8px); border-bottom:1px solid var(--line); }
+  header.topbar .kicker{ font-family:var(--mono); font-size:0.72rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--muted); }
+  header.topbar h1{ font-family:var(--serif); font-size:1.05rem; font-weight:600; margin:0; text-wrap:balance; }
+  header.topbar .titles{ display:flex; flex-direction:column; gap:0.1rem; }
+  #nav-toggle{ display:none; margin-left:auto; background:none; border:1px solid var(--line); color:var(--ink); font-family:var(--mono); font-size:0.8rem; padding:0.4rem 0.7rem; border-radius:6px; cursor:pointer; }
+  .shell{ display:grid; grid-template-columns:15.5rem minmax(0,1fr); gap:2.5rem; max-width:76rem; margin:0 auto; padding:0 1.25rem; }
+  @media (max-width: 960px){ .shell{ grid-template-columns:1fr; } #nav-toggle{ display:inline-block; } }
+  aside.sidebar{ position:sticky; top:3.6rem; align-self:start; max-height:calc(100vh - 4.2rem); overflow-y:auto; padding:1.75rem 0 2rem; }
+  @media (max-width: 960px){
+    aside.sidebar{ position:fixed; inset:3.6rem 0 0 0; background:var(--paper); z-index:19; max-height:none; transform:translateX(-100%); transition:transform 160ms ease; padding:1.25rem; border-right:1px solid var(--line); }
+    aside.sidebar.open{ transform:translateX(0); }
+  }
+  nav.toc{ display:flex; flex-direction:column; gap:0.15rem; }
+  nav.toc a{ font-family:var(--mono); font-size:0.82rem; color:var(--muted); text-decoration:none; padding:0.3rem 0.6rem; border-radius:6px; border-left:2px solid transparent; }
+  nav.toc a:hover{ color:var(--ink); background:var(--panel-2); }
+  nav.toc a.active{ color:var(--domain-ink); background:var(--domain-bg); border-left-color:var(--domain); font-weight:600; }
+  nav.toc .n{ display:inline-block; width:1.4rem; color:var(--muted); }
+  .legend{ margin-top:1.75rem; padding-top:1.25rem; border-top:1px solid var(--line); }
+  .legend h2{ font-family:var(--mono); font-size:0.68rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--muted); margin:0 0 0.65rem; font-weight:600; }
+  .legend ul{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:0.45rem; }
+  .legend li{ display:flex; align-items:center; gap:0.55rem; font-size:0.82rem; }
+  .swatch{ width:0.7rem; height:0.7rem; border-radius:2px; flex:none; }
+  main{ min-width:0; padding:2.25rem 0 6rem; }
+  .lede{ max-width:var(--measure); color:var(--muted); font-size:1.02rem; }
+  section{ max-width:var(--measure); margin-bottom:3.25rem; scroll-margin-top:4.5rem; }
+  section.wide{ max-width:none; }
+  section.wide > *{ max-width:var(--measure); }
+  section.wide table, section.wide .code-block, section.wide .mermaid-card{ max-width:none; }
+  h2.section-title{ font-family:var(--serif); font-size:1.65rem; font-weight:600; margin:0 0 1.1rem; text-wrap:balance; display:flex; align-items:baseline; gap:0.65rem; }
+  h2.section-title .num{ font-family:var(--mono); font-size:1.05rem; color:var(--domain); font-weight:600; }
+  h3.subsection-title{ font-family:var(--serif); font-size:1.2rem; font-weight:600; margin:1.9rem 0 0.85rem; text-wrap:balance; }
+  p{ margin:0 0 1rem; }
+  ul, ol{ margin:0 0 1rem; padding-left:1.35rem; }
+  li{ margin-bottom:0.45rem; }
+  strong{ color:var(--ink); }
+  hr.rule{ border:none; border-top:1px solid var(--line); margin:2.75rem 0; max-width:var(--measure); }
+  .code-block{ margin:0 0 1.1rem; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--panel); }
+  .code-block figcaption{ display:flex; align-items:center; gap:0.6rem; padding:0.5rem 0.85rem; background:var(--panel-2); border-bottom:1px solid var(--line); font-family:var(--mono); font-size:0.78rem; color:var(--muted); }
+  .code-block pre{ margin:0; padding:0.95rem 1.1rem; overflow-x:auto; }
+  .code-block code{ background:none; padding:0; font-size:0.86rem; line-height:1.6; color:var(--ink); }
+  .tag{ font-family:var(--mono); font-size:0.68rem; letter-spacing:0.03em; text-transform:uppercase; padding:0.2rem 0.5rem; border-radius:99px; font-weight:600; white-space:nowrap; }
+  .tag-domain{ background:var(--domain-bg); color:var(--domain-ink); }
+  .tag-application{ background:var(--application-bg); color:var(--application-ink); }
+  .tag-adapters{ background:var(--adapters-bg); color:var(--adapters-ink); }
+  .tag-delivery{ background:var(--delivery-bg); color:var(--delivery-ink); }
+  .mermaid-card{ background:#FBFCFC; border:1px solid var(--line); border-radius:10px; padding:1.25rem; margin:0 0 0.75rem; overflow-x:auto; }
+  .mermaid-card pre.mermaid{ margin:0; display:block; width:max-content; }
+  .mermaid-card svg{ display:block; max-width:none !important; }
+  figure.diagram{ margin:0 0 1.1rem; }
+  figure.diagram figcaption{ font-family:var(--mono); font-size:0.78rem; color:var(--muted); margin-top:0.6rem; }
+  .callout{ border:1px solid var(--line); border-left:3px solid var(--application); background:var(--panel); border-radius:0 10px 10px 0; padding:1rem 1.25rem; margin:0 0 1.1rem; }
+  .callout h4{ margin:0 0 0.6rem; font-family:var(--mono); font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase; color:var(--application); }
+  footer.doc-footer{ max-width:var(--measure); padding:2rem 0 4rem; color:var(--muted); font-size:0.88rem; border-top:1px solid var(--line); margin-top:1rem; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <button id="nav-toggle" aria-label="Toggle table of contents" aria-expanded="false">Contents</button>
+  <div class="titles" style="margin-left:0.25rem;">
+    <span class="kicker">Milestone 1 Explained</span>
+    <h1>Walking Skeleton</h1>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar" id="toc-sidebar">
+    <nav class="toc" aria-label="Table of contents">
+      <a href="#s1"><span class="n">01</span>What M1 proves</a>
+      <a href="#s2"><span class="n">02</span>The whole system</a>
+      <a href="#s3"><span class="n">03</span>One reading, traced</a>
+      <a href="#s4"><span class="n">04</span>Firmware simulator</a>
+      <a href="#s5"><span class="n">05</span>Companion app</a>
+      <a href="#s6"><span class="n">06</span>Backend</a>
+      <a href="#s7"><span class="n">07</span>Run the demo</a>
+    </nav>
+    <div class="legend">
+      <h2>Layer legend</h2>
+      <ul>
+        <li><span class="swatch" style="background:var(--domain)"></span>Domain — pure rules, no I/O</li>
+        <li><span class="swatch" style="background:var(--application)"></span>Application — orchestration, ports</li>
+        <li><span class="swatch" style="background:var(--adapters)"></span>Adapters — concrete I/O</li>
+        <li><span class="swatch" style="background:var(--delivery)"></span>Delivery — outer edge, UI/HTTP</li>
+      </ul>
+    </div>
+  </aside>
+
+  <main>
+    <p class="lede" style="margin-top:0.25rem;"><strong>Status:</strong> Landed and demoed 2026-07-16 (tag <code>milestone-1</code>). A narrative walkthrough of what M1 actually does, at three levels of zoom: the whole system, each component, and the internals of each component. Read this before touching the code again after a break.</p>
+
+    <hr class="rule" />
+
+    <section id="s1">
+      <h2 class="section-title"><span class="num">01</span>What M1 proves, in one sentence</h2>
+      <p>A Python process structured like real firmware can generate realistic sensor data and stream it over a WebSocket to a React app that renders it live — with no backend, no database, and nothing surviving a restart. That last part is deliberate: M2 is specifically about making data survive.</p>
+    </section>
+
+    <section id="s2" class="wide">
+      <h2 class="section-title"><span class="num">02</span>The whole system, one diagram</h2>
+      <figure class="diagram">
+        <div class="mermaid-card">
+<pre class="mermaid">
+%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'17px', 'primaryTextColor':'#101820', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'tertiaryColor':'#FBFCFC'}, 'flowchart': {'nodeSpacing': 40, 'rankSpacing': 65, 'padding': 12}}}%%
+flowchart LR
+    classDef domain fill:#E3F3F4,stroke:#0F7B8A,color:#0B4A52,stroke-width:1.5px
+    classDef application fill:#F7E7E5,stroke:#B4483F,color:#7A2F29,stroke-width:1.5px
+    classDef adapters fill:#F3EAD4,stroke:#96721E,color:#5E4713,stroke-width:1.5px
+    classDef delivery fill:#E6EAF0,stroke:#4A5C78,color:#2E3A4D,stroke-width:1.5px
+
+    subgraph FW["firmware-simulator (Python process, :8765)"]
+        WG["WaveformGenerator + StepCadenceModel&lt;br/&gt;(domain)"] --&gt; SUC["SamplingUseCase&lt;br/&gt;(application)"]
+        CSM["ConnectionStateMachine&lt;br/&gt;(domain)"] --&gt; SUC
+        SUC --&gt; SINK["WebSocketReadingsSink&lt;br/&gt;(adapter)"]
+    end
+
+    SINK --&gt;|"JSON per reading, ~1/sec&lt;br/&gt;{characteristic, value, device_id, ts}"| ADAPTER
+
+    subgraph APP["companion-app (browser, :5173)"]
+        ADAPTER["WebSocketDeviceConnection&lt;br/&gt;(adapter)"] --&gt; REDUCER["liveViewReducer&lt;br/&gt;(state)"]
+        REDUCER --&gt; UI["LiveScreen&lt;br/&gt;(delivery)"]
+    end
+
+    class WG,CSM,REDUCER domain
+    class SUC application
+    class SINK,ADAPTER adapters
+    class UI delivery
+</pre>
+        </div>
+        <figcaption>Fig. 1 — the entire M1 system; nothing writes to a database, no backend box exists yet</figcaption>
+      </figure>
+      <p style="max-width:var(--measure);">Nothing else exists yet — no arrows into a database, no backend box. That's the point.</p>
+    </section>
+
+    <section id="s3" class="wide">
+      <h2 class="section-title"><span class="num">03</span>One reading, traced end to end</h2>
+      <figure class="diagram">
+        <div class="mermaid-card">
+<pre class="mermaid">
+%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'16px', 'primaryTextColor':'#101820', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820'}}}%%
+sequenceDiagram
+    participant Tick as SamplingUseCase.tick()
+    participant Sink as WebSocketReadingsSink
+    participant Wire as WebSocket
+    participant Adapter as WebSocketDeviceConnection
+    participant Reducer as liveViewReducer
+    participant UI as LiveScreen
+
+    Tick-&gt;&gt;Tick: WaveformGenerator.tick() -&gt; 74 bpm
+    Tick-&gt;&gt;Tick: StepCadenceModel.tick() -&gt; cumulative 3214, delta 2
+    Tick-&gt;&gt;Sink: publish(HeartRateReading), publish(StepReading), publish(BatteryLevel)
+    Sink-&gt;&gt;Wire: {"characteristic":"heart_rate","value":74,"unit":"bpm","device_id":"sim-device-001","ts":"..."}
+    Wire-&gt;&gt;Adapter: onmessage(event)
+    Adapter-&gt;&gt;Reducer: dispatch({type:"reading-received", reading})
+    Reducer-&gt;&gt;UI: new LiveViewState {currentHr: 74, ...}
+    UI-&gt;&gt;UI: re-render, number changes on screen
+</pre>
+        </div>
+        <figcaption>Fig. 2 — repeats once per second for as long as both processes are alive and a browser tab is connected</figcaption>
+      </figure>
+    </section>
+
+    <section id="s4" class="wide">
+      <h2 class="section-title"><span class="num">04</span>Component: firmware simulator</h2>
+      <p style="max-width:var(--measure);">Four layers, dependencies point inward (delivery → application → domain; adapters implement ports that application/domain own).</p>
+      <figure class="diagram">
+        <div class="mermaid-card">
+<pre class="mermaid">
+%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'17px', 'primaryTextColor':'#101820', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'tertiaryColor':'#FBFCFC'}, 'flowchart': {'nodeSpacing': 40, 'rankSpacing': 65, 'padding': 12}}}%%
+flowchart TB
+    classDef domain fill:#E3F3F4,stroke:#0F7B8A,color:#0B4A52,stroke-width:1.5px
+    classDef application fill:#F7E7E5,stroke:#B4483F,color:#7A2F29,stroke-width:1.5px
+    classDef adapters fill:#F3EAD4,stroke:#96721E,color:#5E4713,stroke-width:1.5px
+    classDef delivery fill:#E6EAF0,stroke:#4A5C78,color:#2E3A4D,stroke-width:1.5px
+    classDef port fill:#F2F2F2,stroke:#9A9A9A,color:#444444,stroke-dasharray: 3 3
+
+    subgraph Domain
+        WG["WaveformGenerator&lt;br/&gt;baseline 62-75bpm + jitter +&lt;br/&gt;activity epochs (30-90s ramps)"]
+        SC["StepCadenceModel&lt;br/&gt;cadence 1.5-2.5 steps/sec&lt;br/&gt;while WaveformGenerator.is_active"]
+        CSM["ConnectionStateMachine&lt;br/&gt;ADVERTISING→CONNECTED→STREAMING&lt;br/&gt;→DISCONNECTED→RECONNECTING"]
+        RB["ReadingBuffer&lt;br/&gt;bounded ring buffer,&lt;br/&gt;oldest-dropped-when-full"]
+    end
+    subgraph Application
+        SUC["SamplingUseCase&lt;br/&gt;ticks domain, buffers while&lt;br/&gt;not STREAMING, flushes on reconnect"]
+        P1["port: ReadingsSink"]
+        P2["port: ClockSource"]
+    end
+    subgraph "Adapters"
+        WS["WebSocketReadingsSink&lt;br/&gt;owns client set + broadcast + accept loop"]
+        CLK["SystemClock / CompressedClock"]
+    end
+    subgraph Delivery
+        CLI["cli.py&lt;br/&gt;argparse + composition root"]
+    end
+
+    WG --&gt; SUC
+    SC --&gt; SUC
+    CSM --&gt; SUC
+    RB --&gt; SUC
+    SUC --&gt; P1 --&gt; WS
+    SUC --&gt; P2 --&gt; CLK
+    CLI -.wires everything.-> SUC
+    WS -.on_client_connected/disconnected.-> CSM
+
+    class WG,SC,CSM,RB domain
+    class SUC,P1,P2 application
+    class WS,CLK adapters
+    class CLI delivery
+</pre>
+        </div>
+        <figcaption>Fig. 3 — firmware simulator internals</figcaption>
+      </figure>
+      <p style="max-width:var(--measure);"><strong>What happens once per second</strong> (<code>SamplingUseCase.tick()</code>, <code>application/sampling.py</code>):</p>
+      <ol style="max-width:var(--measure);">
+        <li>Ask <code>WaveformGenerator</code> for the next HR value — a resting baseline that either jitters slightly or, when an activity epoch is underway, ramps toward 150bpm and back over 30–90 simulated seconds.</li>
+        <li>Ask <code>StepCadenceModel</code> for the next step delta — zero unless <code>WaveformGenerator.is_active</code> is true, in which case both move together (same underlying activity signal).</li>
+        <li>Check <code>ConnectionStateMachine.status</code>. If <code>STREAMING</code>: drain anything sitting in <code>ReadingBuffer</code> and publish it first, then publish this tick's three readings. If anything else (no client connected): push this tick's three readings into <code>ReadingBuffer</code> instead, dropping the oldest if it's full.</li>
+      </ol>
+      <p style="max-width:var(--measure);"><strong>What moves the state machine:</strong> not the sampling loop. <code>WebSocketReadingsSink.make_handler()</code> calls <code>SamplingUseCase.on_client_connected()</code> the instant the first browser tab's socket opens, and <code>on_client_disconnected()</code> when the last one closes. The state machine itself is just a table of legal transitions — calling <code>transition_to()</code> with an illegal target raises <code>IllegalTransitionError</code> rather than silently corrupting state.</p>
+      <p style="max-width:var(--measure);"><strong>Composition root:</strong> <code>delivery/cli.py</code> is the <em>only</em> file that imports every concrete adapter class at once. It parses <code>--device-id</code>/<code>--port</code>/<code>--seed</code>/<code>--playback-speed</code>, builds everything, and starts the <code>websockets.serve()</code> accept loop plus <code>SamplingUseCase.run_forever()</code>.</p>
+    </section>
+
+    <section id="s5" class="wide">
+      <h2 class="section-title"><span class="num">05</span>Component: companion app</h2>
+      <figure class="diagram">
+        <div class="mermaid-card">
+<pre class="mermaid">
+%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'17px', 'primaryTextColor':'#101820', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'tertiaryColor':'#FBFCFC'}, 'flowchart': {'nodeSpacing': 40, 'rankSpacing': 65, 'padding': 12}}}%%
+flowchart TB
+    classDef domain fill:#E3F3F4,stroke:#0F7B8A,color:#0B4A52,stroke-width:1.5px
+    classDef application fill:#F7E7E5,stroke:#B4483F,color:#7A2F29,stroke-width:1.5px
+    classDef adapters fill:#F3EAD4,stroke:#96721E,color:#5E4713,stroke-width:1.5px
+    classDef delivery fill:#E6EAF0,stroke:#4A5C78,color:#2E3A4D,stroke-width:1.5px
+
+    subgraph "Adapter"
+        WSC["websocketDeviceConnection.js&lt;br/&gt;connect(url, {onReading, onStatusChange})&lt;br/&gt;backoff reconnect: 500ms→1s→2s→5s"]
+    end
+    subgraph State
+        RED["liveViewReducer&lt;br/&gt;reading-received: applies by characteristic&lt;br/&gt;status-changed: updates connectionStatus"]
+        HOOK["useLiveView(shouldConnect)&lt;br/&gt;glues adapter to reducer via useEffect"]
+    end
+    subgraph Delivery
+        ONB["Onboarding.jsx&lt;br/&gt;pairing stub"]
+        LS["LiveScreen.jsx&lt;br/&gt;dumb, reads viewState only"]
+        BADGE["ConnectionStatusBadge / BatteryIndicator"]
+        APP["App.jsx&lt;br/&gt;paired ? LiveScreen : Onboarding"]
+    end
+
+    WSC --&gt; HOOK --&gt; RED
+    RED --&gt; LS
+    LS --&gt; BADGE
+    APP --&gt; ONB
+    APP --&gt; LS
+
+    class RED domain
+    class HOOK application
+    class WSC adapters
+    class ONB,LS,BADGE,APP delivery
+</pre>
+        </div>
+        <figcaption>Fig. 4 — companion app internals as of M1 (before the SDK, before the visual redesign)</figcaption>
+      </figure>
+      <p style="max-width:var(--measure);"><strong>The adapter's four events</strong> (<code>src/adapters/websocketDeviceConnection.js</code>): <code>onopen</code> reports <code>connected</code> and resets the retry counter; <code>onmessage</code> parses JSON and calls <code>onReading</code>; <code>onclose</code> reports <code>disconnected</code> and schedules the next reconnect attempt at an increasing delay; <code>onerror</code> just force-closes the socket, which triggers the same <code>onclose</code> path. This is the entire "mirrors real BLE reconnection UX" requirement — a plain backoff loop, but shaped as an interface a future real-BLE adapter could also implement without touching anything upstream of it.</p>
+      <p style="max-width:var(--measure);"><strong>The one real decision in the app</strong> lives in the reducer (<code>src/application/liveViewState.js</code>): for <code>step_count</code> it reads <code>cumulative</code>, never <code>delta</code> — so today's total is always correct even if some packets were dropped in transit. Unrecognized characteristics (like <code>device_status</code>, which the simulator doesn't emit yet) are ignored, not errored.</p>
+      <p style="max-width:var(--measure);"><strong>Delivery is intentionally dumb</strong>: <code>App.jsx</code> holds exactly one piece of state (<code>paired: boolean</code>) and swaps between <code>Onboarding</code> and <code>LiveScreen</code>. <code>LiveScreen</code>/<code>ConnectionStatusBadge</code>/<code>BatteryIndicator</code> only ever read <code>viewState</code> as a prop — none of them touch the WebSocket or the reducer directly.</p>
+    </section>
+
+    <section id="s6">
+      <h2 class="section-title"><span class="num">06</span>Component: backend</h2>
+      <p>Doesn't exist yet beyond empty <code>domain/</code>/<code>application/</code>/<code>adapters/</code>/<code>delivery/</code> folders. The app currently talks <em>directly</em> to the simulator over WebSocket for everything. M2 inserts the backend as an intermediary so data survives beyond a single browser session — see <code>11_Milestone_2_Explained.md</code> once that lands.</p>
+    </section>
+
+    <section id="s7">
+      <h2 class="section-title"><span class="num">07</span>How to run the M1 demo</h2>
+      <p>Two terminals, plus a browser.</p>
+
+      <div class="code-block">
+        <figcaption><span class="code-path">Terminal 1 — firmware simulator</span></figcaption>
+        <pre><code>cd firmware-simulator
+source .venv/bin/activate   # created once via: python3 -m venv .venv
+pip install -r requirements.txt   # first time only
+python -m delivery.cli</code></pre>
+      </div>
+      <p>You should see log lines like <code>device sim-device-001 streaming on ws://localhost:8765</code>.</p>
+
+      <div class="code-block">
+        <figcaption><span class="code-path">Terminal 2 — companion app</span></figcaption>
+        <pre><code>cd companion-app
+npm install   # first time only
+npm run dev</code></pre>
+      </div>
+      <p>You should see <code>Local: http://localhost:5173/</code>.</p>
+
+      <p><strong>Browser:</strong></p>
+      <ol>
+        <li>Open <code>http://localhost:5173</code>.</li>
+        <li>Wait ~1s for "Found: sim-device-001", click <strong>Connect</strong>.</li>
+        <li>Watch heart rate and step count update roughly once per second — that's the live data path working.</li>
+      </ol>
+
+      <p><strong>To see the reconnect behavior specifically</strong> (optional, but the most convincing part of the demo):</p>
+      <ol start="4">
+        <li>In Terminal 1, <code>Ctrl-C</code> the simulator. The app should show <strong>Disconnected</strong> within a couple seconds and freeze on the last values.</li>
+        <li>Restart it (<code>python -m delivery.cli</code> again). The app should show <strong>Connected</strong> again within ~5s (the backoff schedule) and readings resume. Terminal 1's log will show <code>flushed N buffered readings on reconnect</code> if any ticks happened while a client transition was mid-flight.</li>
+      </ol>
+
+      <div class="code-block">
+        <figcaption><span class="code-path">Automated tests instead of the manual demo</span></figcaption>
+        <pre><code>cd firmware-simulator && pytest        # 12 tests
+cd companion-app && npx vitest run     # 7 tests</code></pre>
+      </div>
+    </section>
+
+    <footer class="doc-footer">
+      Smart Wearables Platform — Milestone 1 Explained. A point-in-time narrative; read <code>09_Block_Diagrams.md</code> for the current, living picture.
+    </footer>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+  (function () {
+    if (!window.mermaid) return;
+    mermaid.initialize({ startOnLoad: false, securityLevel: 'loose', theme: 'base' });
+    mermaid.run({ querySelector: 'pre.mermaid' }).then(function () {
+      document.querySelectorAll('.mermaid-card svg').forEach(function (svg) {
+        var vb = svg.viewBox && svg.viewBox.baseVal;
+        if (vb && vb.width && vb.height) {
+          svg.setAttribute('width', vb.width);
+          svg.setAttribute('height', vb.height);
+          svg.style.maxWidth = 'none';
+        }
+      });
+    });
+  })();
+</script>
+<script>
+  (function () {
+    var toggle = document.getElementById('nav-toggle');
+    var sidebar = document.getElementById('toc-sidebar');
+    if (toggle && sidebar) {
+      toggle.addEventListener('click', function () {
+        var open = sidebar.classList.toggle('open');
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      sidebar.querySelectorAll('a').forEach(function (a) {
+        a.addEventListener('click', function () { sidebar.classList.remove('open'); });
+      });
+    }
+    var links = Array.prototype.slice.call(document.querySelectorAll('.toc a'));
+    var sections = links.map(function (a) { return document.querySelector(a.getAttribute('href')); }).filter(Boolean);
+    if ('IntersectionObserver' in window && sections.length) {
+      var observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          var id = entry.target.id;
+          links.forEach(function (a) { a.classList.toggle('active', a.getAttribute('href') === '#' + id); });
+        });
+      }, { rootMargin: '-15% 0px -70% 0px', threshold: 0 });
+      sections.forEach(function (s) { observer.observe(s); });
+    }
+  })();
+</script>
+</body>
+</html>

@@ -20,10 +20,16 @@ Read in this order before doing any work:
 
 ## Current status
 
-Milestone 2 (cloud persistence) landed and demoed as of 2026-07-16 — see journey log and `docs/11_Milestone_2_Explained.md` for details. All three components now implemented and tested: `firmware-simulator/` (12 pytest), `backend/` (14 pytest), `companion-app/` (12 vitest). Git is tracked (`git init` happened mid-M2); tags `milestone-1` and `milestone-2` mark each landed state.
+The real assignment brief arrived 2026-07-16 ("Build a Connected Wearable Platform") and the plan was reconciled against it — see the journey log entry "Real assignment brief received" and `docs/01_Architecture_Overview.md` §7 for what changed. Two things were under-scoped and became core: a genuinely specified **BLE protocol** (GATT profile, binary encoding, MTU framing — `docs/03_...` §4) and a standalone **SDK** that abstracts it (`docs/12_Technical_PRD_SDK.md`) — both heavily-weighted evaluation criteria the self-defined plan had filed as a stretch goal or missed entirely. Milestones were renumbered: **M3 became "BLE protocol + SDK,"** inserted before analytics (now M4) — see `docs/07_Milestone_Plan.md` v2.
 
-To run the full M1+M2 demo: see `docs/11_Milestone_2_Explained.md` §7 (three terminals — simulator, backend, app — plus the browser steps, including the persistence-proof scenario).
+**M1, M2, and M3 (all of M3.1/M3.2/M3.3) are done and demoed.** All components implemented and tested: `firmware-simulator/` (33 pytest), `sdk/` (23 vitest), `companion-app/` (12 vitest), `backend/` (14 pytest). Git tags `milestone-1`/`milestone-2` mark those landed states; M3's commit is pending. The single consolidated system design document the brief asks for exists at `docs/14_System_Design_Document.md` (source) and `.html` (polished, guaranteed-rendering version, also published as a Claude Artifact) — covers architecture, clean-architecture rationale, the SDK, decision log, and per-feature data-flow diagrams.
 
-Next up: Milestone 3 (analytics & trends) — daily aggregate job, Trends screen, threshold alert rule + Alerts screen.
+Two things landed after M3 that aren't tied to a milestone number:
+- **A same-day architecture fix in the SDK** (2026-07-24): `protocol.js` (wire encode/decode) was misclassified as `domain/` — the same job `gatt_codec.py` does as an `adapters/` file in firmware. Fixed by adding `domain/models.js` (reading-shape factories, mirroring firmware's `domain/models.py`) and moving byte-packing to `adapters/protocol.js`; that surfaced a second issue (`WearableClient` importing the newly-adapters `protocol.js` directly), fixed by pushing all wire-format translation into `MockTransport.js` — the `Transport` port now exchanges decoded readings and `ControlCommand`s, never raw bytes. See `docs/09_Block_Diagrams.md` §8.
+- **A full visual redesign of the companion app** ("Pulse," 2026-07-24) — dark-first "modern fitness-tech" identity, per-metric accent colors, a live HR sparkline, a pulse ring that beats in the device's actual real-time BPM. Confined entirely to `companion-app/src/index.css` and `delivery/` — no domain/application changes.
+
+Next up: the remaining path in `docs/07_Milestone_Plan.md` is a **system-review pass** (self-quiz on the hardest likely interview questions) and the **demo video** — M4 (analytics/trends) and M5 (multi-user/admin) stay Flex, attempt only if there's time left over.
+
+To run the full demo: `./scripts/run_demo.sh` (all three services), or see `docs/13_Milestone_3_Explained.md` §7 for the manual per-terminal version and the SDK's standalone demo command.
 
 Repo layout and prerequisites: see root `README.md`.
