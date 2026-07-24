@@ -9,9 +9,7 @@ const LABELS = {
 export function ConnectionStatusBadge({ status }) {
   return (
     <span className={`status-badge status-${status}`}>
-      <span className="dot" aria-hidden="true">
-        {status === 'connected' ? '●' : '○'}
-      </span>
+      <span className="status-dot" aria-hidden="true" />
       {LABELS[status] ?? status}
     </span>
   )

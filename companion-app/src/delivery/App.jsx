@@ -35,7 +35,7 @@ function App() {
     return <Onboarding deviceId={config.deviceId} onConnect={() => setPaired(true)} />
   }
 
-  return <LiveScreen viewState={viewState} />
+  return <LiveScreen viewState={viewState} deviceId={config.deviceId} />
 }
 
 export default App

@@ -16,9 +16,10 @@ describe('LiveScreen', () => {
     )
 
     expect(screen.getByText('74')).toBeInTheDocument()
-    expect(screen.getByText(/3,214 steps today/)).toBeInTheDocument()
+    expect(screen.getByText('3,214')).toBeInTheDocument()
+    expect(screen.getByText('steps today')).toBeInTheDocument()
     expect(screen.getByText('Connected')).toBeInTheDocument()
-    expect(screen.getByText(/82%/)).toBeInTheDocument()
+    expect(screen.getByText('82%')).toBeInTheDocument()
   })
 
   it('shows a placeholder before the first reading arrives', () => {
