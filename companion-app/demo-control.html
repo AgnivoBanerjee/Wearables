@@ -832,12 +832,15 @@
           // (which redirects to the served URL before this ever runs).
           const simulatorUrl = import.meta.env.VITE_SIMULATOR_WS_URL || 'ws://localhost:8765'
           const deviceId = import.meta.env.VITE_SIM_DEVICE_ID || 'sim-device-001'
+          // Display-only, mirrors App.jsx's config.deviceName — never used
+          // for the connection itself, so it doesn't need to match anything.
+          const deviceName = import.meta.env.VITE_SIM_DEVICE_NAME || "Agnivo's Smart Watch"
 
           const freshClient = new WearableClient({ transport: createMockTransport({ url: simulatorUrl }) })
           freshClient.on('disconnected', () => setStatus('error', 'Disconnected'))
           await freshClient.connect(deviceId)
           client = freshClient
-          setStatus('connected', `Connected — ${deviceId}`)
+          setStatus('connected', `Connected — ${deviceName}`)
           log('Ready. Pick an activity to send a live Control Point command.')
         } catch (err) {
           setStatus('error', 'Connection failed')

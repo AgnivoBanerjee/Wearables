@@ -7,15 +7,32 @@
   --text-h: #10151a;
   --text-dim: #9aa3ac;
 
-  --accent-hr: #e0313b;
-  --accent-hr-soft: rgba(224, 49, 59, 0.14);
-  --accent-steps: #0e9c93;
+  /* Unified with Onboarding's photo-derived palette instead of the old
+     independent red/teal pair: HR takes the photo's copper (its action
+     button), steps takes the photo's ice-blue (its compass-ring display).
+     Deepened here for contrast on a light background — see the dark-theme
+     block below for the same hues tuned for a near-black one. */
+  --accent-hr: #c25a1e;
+  --accent-hr-soft: rgba(194, 90, 30, 0.14);
+  --accent-steps: #1e8fc4;
   --accent-battery-ok: #16a34a;
   --accent-battery-low: #d97706;
   --accent-live: #16a34a;
   --accent-live-glow: rgba(22, 163, 74, 0.45);
 
   --shadow-card: 0 24px 48px -20px rgba(16, 21, 26, 0.18), 0 6px 16px -8px rgba(16, 21, 26, 0.08);
+
+  /* Onboarding is a deliberately theme-invariant hero moment (the photo
+     backdrop doesn't have a sensible light-mode version), pulled from the
+     device photo's own palette: ice-blue from its compass-ring display,
+     copper from its physical action button. Defined once, not duplicated
+     per light/dark, since the photo dictates the mood either way. */
+  --onboarding-ice: #48c4f0;
+  --onboarding-ice-deep: #1e8fc4;
+  --onboarding-ice-glow: rgba(72, 196, 240, 0.45);
+  --onboarding-copper: #e0793e;
+  --onboarding-copper-deep: #b85a28;
+  --onboarding-ink: #05070a;
 
   --font-display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
   --font-sans: 'IBM Plex Sans', system-ui, 'Segoe UI', sans-serif;
@@ -41,9 +58,9 @@
     --text-h: #f2f4f6;
     --text-dim: #5b6570;
 
-    --accent-hr: #ff5d5d;
-    --accent-hr-soft: rgba(255, 93, 93, 0.16);
-    --accent-steps: #2fd8c4;
+    --accent-hr: var(--onboarding-copper);
+    --accent-hr-soft: rgba(224, 121, 62, 0.18);
+    --accent-steps: var(--onboarding-ice);
     --accent-battery-ok: #34d399;
     --accent-battery-low: #f5a623;
     --accent-live: #34d399;
@@ -89,6 +106,7 @@ body {
   padding: 28px 24px 32px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 h1 {
@@ -117,20 +135,73 @@ button:active {
 }
 
 /* ---------- onboarding ---------- */
+/* A deliberate hero moment, not a themed form: the device photo fills the
+   card edge-to-edge (negative margins reclaim #root's own padding, which
+   #root's overflow:hidden then clips back to its rounded corners), a
+   gradient scrim keeps the bottom two-thirds legible without fighting the
+   photo's own natural vignette, and everything here is colored from the
+   photo's palette (ice-blue, copper) rather than the app's adaptive
+   light/dark tokens — this screen is intentionally the same in both. */
 
 .onboarding {
   flex: 1;
+  position: relative;
+  margin: -28px -24px -32px;
+  padding: 36px 28px 32px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   text-align: center;
-  gap: 24px;
+  gap: 22px;
+  color: #f5f7fa;
+  background-image: linear-gradient(
+      180deg,
+      rgba(5, 7, 10, 0.1) 0%,
+      rgba(5, 7, 10, 0.32) 38%,
+      rgba(5, 7, 10, 0.82) 68%,
+      var(--onboarding-ink) 92%
+    ),
+    var(--onboarding-photo);
+  background-size: cover;
+  background-position: center 18%;
+}
+
+.onboarding-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.onboarding-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 0 auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--onboarding-ice);
+}
+
+.onboarding-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--onboarding-ice);
+  box-shadow: 0 0 0 4px var(--onboarding-ice-glow);
 }
 
 .onboarding h1 {
-  font-size: 24px;
+  font-size: 22px;
+  line-height: 1.3;
   margin: 0;
+  color: #ffffff;
+  text-wrap: balance;
 }
 
 .radar {
@@ -146,7 +217,8 @@ button:active {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--accent-steps);
+  background: var(--onboarding-ice);
+  box-shadow: 0 0 16px 2px var(--onboarding-ice-glow);
   z-index: 1;
 }
 
@@ -154,7 +226,7 @@ button:active {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 1.5px solid var(--accent-steps);
+  border: 1.5px solid var(--onboarding-ice);
   opacity: 0;
   animation: radar-expand 2.4s var(--ease-out) infinite;
 }
@@ -179,7 +251,7 @@ button:active {
 }
 
 .searching-label {
-  color: var(--text-dim);
+  color: rgba(245, 247, 250, 0.6);
   font-size: 14px;
   letter-spacing: 0.02em;
   margin: -8px 0 0;
@@ -205,7 +277,7 @@ button:active {
 }
 
 .found-label {
-  color: var(--text-dim);
+  color: rgba(245, 247, 250, 0.6);
   font-size: 13px;
   margin: 0;
 }
@@ -213,20 +285,47 @@ button:active {
 .device-id {
   font-family: var(--font-mono);
   font-size: 14px;
-  color: var(--text-h);
-  background: var(--page-bg);
-  border: 1px solid var(--border);
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
   padding: 6px 14px;
   border-radius: 999px;
   margin: 0;
+}
+
+.device-found button {
+  background: linear-gradient(135deg, var(--onboarding-ice) 0%, var(--onboarding-ice-deep) 100%);
+  color: #05171f;
+  box-shadow: 0 10px 30px -10px var(--onboarding-ice-glow), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  position: relative;
+}
+
+.device-found button::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 15px;
+  padding: 1px;
+  background: linear-gradient(135deg, var(--onboarding-copper), transparent 60%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0.7;
 }
 
 /* ---------- live screen ---------- */
 
 .live-screen {
   flex: 1;
+  position: relative;
   display: flex;
   flex-direction: column;
+  margin: -28px -24px -32px;
+  padding: 28px 24px 32px;
+  background-image: radial-gradient(circle at 50% 8%, var(--accent-hr-soft) 0%, transparent 45%),
+    radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--accent-steps) 14%, transparent) 0%, transparent 40%);
 }
 
 .top-row {
@@ -236,11 +335,41 @@ button:active {
   gap: 8px;
 }
 
+.top-row-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Battery lives here, beside the device name — a status readout next to
+   other status readouts, deliberately smaller and quieter than anything in
+   .stat-card: it's not a health metric competing for the same attention as
+   HR/steps, it's device housekeeping a user glances at occasionally. */
+.battery-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+  background: var(--page-bg);
+  border: 1px solid var(--border);
+  padding: 5px 10px 5px 8px;
+  border-radius: 999px;
+}
+
 .device-label {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-dim);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: var(--page-bg);
+  border: 1px solid var(--border);
+  padding: 5px 12px;
+  border-radius: 999px;
 }
 
 .status-badge {
@@ -254,6 +383,7 @@ button:active {
   border: 1px solid var(--border);
   padding: 6px 12px 6px 10px;
   border-radius: 999px;
+  backdrop-filter: blur(6px);
 }
 
 .status-dot {
@@ -300,12 +430,23 @@ button:active {
 
 .hero {
   flex: 1;
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 6px;
   padding: 20px 0 4px;
+}
+
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 38%, var(--accent-hr-soft) 0%, transparent 60%);
+  opacity: 0.6;
+  pointer-events: none;
+  z-index: -1;
 }
 
 .eyebrow {
@@ -334,8 +475,37 @@ button:active {
   position: absolute;
   inset: 12px;
   border-radius: 50%;
-  background: var(--accent-hr-soft);
+  background: radial-gradient(circle at 50% 42%, var(--accent-hr-soft) 0%, transparent 72%);
+  box-shadow: inset 0 0 0 1.5px var(--accent-hr-soft);
   animation: heartbeat var(--beat-duration, 1.2s) ease-out infinite;
+}
+
+/* One expanding ring per beat, timed to --beat-duration (a deliberately
+   stretched cadence — see LiveScreen.jsx — so slow rates actually read as
+   calm rather than merely being technically accurate to real bpm timing).
+   A single ring, not several staggered ones: a heartbeat is one discrete
+   event repeating, and a second overlapping ring halves the effective gap
+   between pulses, which is exactly what made this feel busy even at rest.
+   Same "concentric ring" language as Onboarding's radar scan otherwise, so
+   the two screens still read as one product. */
+.beat-ring {
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent-hr);
+  opacity: 0;
+  animation: beat-ring-expand var(--beat-duration, 1.2s) ease-out infinite;
+}
+
+@keyframes beat-ring-expand {
+  0% {
+    transform: scale(0.72);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
 }
 
 @keyframes heartbeat {
@@ -398,6 +568,7 @@ button:active {
 }
 
 .stat-card {
+  position: relative;
   background: var(--page-bg);
   border: 1px solid var(--border);
   border-radius: 20px;
@@ -406,6 +577,42 @@ button:active {
   flex-direction: column;
   gap: 6px;
   min-height: 96px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+}
+
+.stat-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: var(--stat-accent, transparent);
+}
+
+.stat-card-steps {
+  --stat-accent: var(--accent-steps);
+}
+
+/* Separate wrapper for the chip box, rather than padding the icon svg
+   directly — the icons carry their own fixed width/height attributes, and
+   with the app-wide box-sizing:border-box rule, padding on a fixed-size
+   element shrinks its content area instead of growing the box outward
+   (18px + 9px + 9px padding == 0px of actual icon left to render). */
+.stat-icon-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  margin-bottom: 2px;
+}
+
+.stat-icon-chip-steps {
+  background: color-mix(in srgb, var(--accent-steps) 16%, transparent);
 }
 
 .stat-icon-steps {
@@ -434,18 +641,3 @@ button:active {
   color: var(--text-dim);
 }
 
-.battery-bar {
-  display: block;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--border);
-  overflow: hidden;
-  margin-top: 4px;
-}
-
-.battery-fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  transition: width 0.4s var(--ease-out);
-}

@@ -11,6 +11,10 @@ import { Onboarding } from './Onboarding'
 // where config comes from or which adapter it's talking to.
 const config = {
   deviceId: import.meta.env.VITE_SIM_DEVICE_ID || 'sim-device-001',
+  // Cosmetic only — never used for the WebSocket connection, backend scoping,
+  // or anything protocol-related, unlike deviceId above. Purely what's shown
+  // to a human on screen instead of the raw technical identifier.
+  deviceName: import.meta.env.VITE_SIM_DEVICE_NAME || "Agnivo's Smart Watch",
   simulatorUrl: import.meta.env.VITE_SIMULATOR_WS_URL || 'ws://localhost:8765',
   backendUrl: import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000',
   backendAuthToken: import.meta.env.VITE_BACKEND_AUTH_TOKEN || 'dev-demo-token',
@@ -32,10 +36,10 @@ function App() {
   })
 
   if (!paired) {
-    return <Onboarding deviceId={config.deviceId} onConnect={() => setPaired(true)} />
+    return <Onboarding deviceName={config.deviceName} onConnect={() => setPaired(true)} />
   }
 
-  return <LiveScreen viewState={viewState} deviceId={config.deviceId} />
+  return <LiveScreen viewState={viewState} deviceName={config.deviceName} />
 }
 
 export default App
