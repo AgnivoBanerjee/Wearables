@@ -70,9 +70,9 @@
 
       .stage {
         display: flex;
-        gap: 32px;
+        gap: 28px;
         align-items: flex-start;
-        max-width: 900px;
+        max-width: 1020px;
         width: 100%;
       }
 
@@ -156,6 +156,242 @@
         letter-spacing: 0.08em;
         text-transform: uppercase;
         color: var(--text-dim);
+      }
+
+      /* ---------- wearer figure (purely decorative, mirrors the active activity) ----------
+         Sits beside the phone, not below it — its own column, same header
+         chrome as the phone (a phone-label eyebrow) so all three columns
+         read as one composed scene. Rendered as a soft, gradient-shaded
+         "capsule" figure with an ambient glow and a grounding shadow rather
+         than thin stroked lines — closer to a modern app-illustration
+         character than a stick-figure diagram. */
+
+      .figure-column {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .figure-stage-box {
+        position: relative;
+        width: 200px;
+        height: 800px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .figure-glow {
+        position: absolute;
+        width: 180px;
+        height: 180px;
+        border-radius: 50%;
+        background: var(--rest);
+        opacity: 0.28;
+        filter: blur(38px);
+        transition: background 0.5s var(--ease-out);
+        animation: figure-glow-pulse 3.2s ease-in-out infinite;
+      }
+
+      #wearer-figure {
+        position: relative;
+        overflow: visible;
+        width: 168px;
+        height: 231px;
+      }
+
+      /* Authored once in the "rest" teal hue; other modes recolor the whole
+         character via a hue-rotate filter (smoothly CSS-transitionable,
+         unlike cross-fading between two <linearGradient> defs) rather than
+         needing a separate gradient set per mode. */
+      #wearer-figure .figure-root {
+        transform-box: fill-box;
+        transform-origin: 50% 85%;
+        transition: filter 0.5s var(--ease-out);
+        filter: hue-rotate(0deg) saturate(1);
+      }
+      #wearer-figure .arm,
+      #wearer-figure .leg {
+        transform-box: fill-box;
+        transform-origin: center top;
+      }
+      /* resting angles — the workout keyframes below override these with
+         the full swing animation; expressed as plain rotate() so both are
+         one CSS `transform` value each, never combined/added together */
+      #wearer-figure .leg-left {
+        transform: rotate(-12deg);
+      }
+      #wearer-figure .leg-right {
+        transform: rotate(12deg);
+      }
+      #wearer-figure .arm-left {
+        transform: rotate(-10deg);
+      }
+      #wearer-figure .arm-right {
+        transform: rotate(10deg);
+      }
+
+      #wearer-figure .wf-body {
+        fill: url(#wf-grad-body);
+      }
+      #wearer-figure .wf-head {
+        fill: url(#wf-grad-head);
+      }
+      #wearer-figure .wf-shadow {
+        fill: #000;
+        opacity: 0.38;
+        filter: url(#wf-blur-shadow);
+      }
+
+      #wearer-figure .figure-lying {
+        display: none;
+      }
+
+      .figure-zzz {
+        font-family: var(--font-mono);
+        font-size: 17px;
+        font-weight: 700;
+        fill: var(--sleep);
+        opacity: 0;
+      }
+
+      /* rest (default) — calm idle sway, no limb motion */
+      #wearer-figure[data-mode='rest'] .figure-root {
+        animation: figure-breathe 3.4s ease-in-out infinite;
+      }
+
+      /* workout — hue-shift to coral-red, everything in motion */
+      #wearer-figure[data-mode='workout'] .figure-root {
+        filter: hue-rotate(-140deg) saturate(1.2) brightness(1.03);
+        animation: figure-bounce 0.42s ease-in-out infinite;
+      }
+      #wearer-figure[data-mode='workout'] .arm-left {
+        animation: arm-left-swing 0.42s ease-in-out infinite;
+      }
+      #wearer-figure[data-mode='workout'] .arm-right {
+        animation: arm-right-swing 0.42s ease-in-out infinite;
+      }
+      #wearer-figure[data-mode='workout'] .leg-left {
+        animation: leg-left-swing 0.42s ease-in-out infinite;
+      }
+      #wearer-figure[data-mode='workout'] .leg-right {
+        animation: leg-right-swing 0.42s ease-in-out infinite;
+      }
+
+      /* sleep — swap to the lying silhouette, hue-shift to violet, slow breathing, drifting zzz */
+      #wearer-figure[data-mode='sleep'] .figure-standing {
+        display: none;
+      }
+      #wearer-figure[data-mode='sleep'] .figure-lying {
+        display: block;
+        transform-box: fill-box;
+        transform-origin: center;
+        filter: hue-rotate(75deg) saturate(1.05);
+        animation: figure-sleep-breathe 4.2s ease-in-out infinite;
+      }
+      #wearer-figure[data-mode='sleep'] .figure-zzz {
+        animation: figure-zzz-float 2.8s ease-in-out infinite;
+      }
+
+      /* glow color per mode, and a slightly bigger/brighter glow while active */
+      .figure-column:has(#wearer-figure[data-mode='workout']) .figure-glow {
+        background: var(--workout);
+        opacity: 0.34;
+      }
+      .figure-column:has(#wearer-figure[data-mode='sleep']) .figure-glow {
+        background: var(--sleep);
+        opacity: 0.3;
+      }
+      .figure-column:has(#wearer-figure[data-mode='rest']) .figure-glow {
+        background: var(--rest);
+      }
+
+      @keyframes figure-glow-pulse {
+        0%,
+        100% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.08);
+        }
+      }
+      @keyframes figure-breathe {
+        0%,
+        100% {
+          transform: scale(1) rotate(0deg);
+        }
+        50% {
+          transform: scale(1.015) rotate(-0.6deg);
+        }
+      }
+      @keyframes figure-bounce {
+        0%,
+        100% {
+          transform: translateY(0) scaleY(1);
+        }
+        50% {
+          transform: translateY(-10px) scaleY(1.02);
+        }
+      }
+      @keyframes arm-left-swing {
+        0%,
+        100% {
+          transform: rotate(-48deg);
+        }
+        50% {
+          transform: rotate(24deg);
+        }
+      }
+      @keyframes arm-right-swing {
+        0%,
+        100% {
+          transform: rotate(48deg);
+        }
+        50% {
+          transform: rotate(-24deg);
+        }
+      }
+      @keyframes leg-left-swing {
+        0%,
+        100% {
+          transform: rotate(10deg);
+        }
+        50% {
+          transform: rotate(-34deg);
+        }
+      }
+      @keyframes leg-right-swing {
+        0%,
+        100% {
+          transform: rotate(-10deg);
+        }
+        50% {
+          transform: rotate(34deg);
+        }
+      }
+      @keyframes figure-sleep-breathe {
+        0%,
+        100% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.03);
+        }
+      }
+      @keyframes figure-zzz-float {
+        0% {
+          opacity: 0;
+          transform: translateY(0) scale(0.8);
+        }
+        30% {
+          opacity: 1;
+          transform: translateY(-4px) scale(1);
+        }
+        100% {
+          opacity: 0;
+          transform: translateY(-20px) scale(1.1);
+        }
       }
 
       /* ---------- console sidebar ---------- */
@@ -255,20 +491,6 @@
       button:disabled {
         cursor: not-allowed;
         opacity: 0.45;
-      }
-
-      .btn-primary {
-        width: 100%;
-        padding: 16px 20px;
-        border-radius: 14px;
-        font-size: 16px;
-        font-weight: 600;
-        background: var(--console);
-        border-color: var(--console);
-        color: #061020;
-      }
-      .btn-primary:not(:disabled):hover {
-        filter: brightness(1.08);
       }
 
       .section-label {
@@ -390,6 +612,75 @@
             <p id="placeholder-sub" class="placeholder-sub">Connecting to the companion app.</p>
           </div>
         </div>
+
+      </div>
+
+      <div class="figure-column">
+        <span class="phone-label">Wearer</span>
+        <div class="figure-stage-box">
+          <div class="figure-glow" aria-hidden="true"></div>
+          <svg id="wearer-figure" data-mode="rest" viewBox="0 0 160 220" aria-hidden="true">
+            <defs>
+              <linearGradient id="wf-grad-body" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#7cf3e0" />
+                <stop offset="100%" stop-color="#189684" />
+              </linearGradient>
+              <radialGradient id="wf-grad-head" cx="35%" cy="30%" r="75%">
+                <stop offset="0%" stop-color="#a6ffef" />
+                <stop offset="100%" stop-color="#189684" />
+              </radialGradient>
+              <filter id="wf-blur-shadow" x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur stdDeviation="4" />
+              </filter>
+            </defs>
+
+            <g class="figure-root">
+              <g class="figure-standing">
+                <ellipse class="wf-shadow" cx="80" cy="198" rx="36" ry="8" />
+                <!-- Position via the outer group's SVG transform attribute
+                     (static, untouched by CSS); rotation via the inner
+                     group's CSS transform (animated in workout mode). A
+                     CSS-animated `transform` fully replaces an element's own
+                     SVG transform attribute rather than composing with it —
+                     splitting position and rotation onto separate nested
+                     groups is what keeps both working at once. -->
+                <g transform="translate(68,150)">
+                  <g class="leg leg-left"><rect class="wf-body" x="-8" y="0" width="16" height="54" rx="8" /></g>
+                </g>
+                <g transform="translate(92,150)">
+                  <g class="leg leg-right"><rect class="wf-body" x="-8" y="0" width="16" height="54" rx="8" /></g>
+                </g>
+                <rect class="wf-body" x="55" y="62" width="50" height="88" rx="24" />
+                <g transform="translate(48,78)">
+                  <g class="arm arm-left"><rect class="wf-body" x="-7" y="0" width="14" height="50" rx="7" /></g>
+                </g>
+                <g transform="translate(112,78)">
+                  <g class="arm arm-right"><rect class="wf-body" x="-7" y="0" width="14" height="50" rx="7" /></g>
+                </g>
+                <circle class="wf-head wf-body" cx="80" cy="40" r="27" fill="url(#wf-grad-head)" />
+              </g>
+
+              <!-- dedicated lying-down silhouette for sleep, not the standing
+                   pose rotated (a rotated splayed stance reads as an arrow,
+                   not a person) -->
+              <g class="figure-lying">
+                <ellipse class="wf-shadow" cx="80" cy="180" rx="68" ry="9" />
+                <g transform="translate(104,158) rotate(-8)">
+                  <rect class="wf-body" x="0" y="-12" width="46" height="24" rx="12" />
+                </g>
+                <g transform="translate(140,150) rotate(-58)">
+                  <rect class="wf-body" x="0" y="-10" width="36" height="20" rx="10" />
+                </g>
+                <rect class="wf-body" x="40" y="142" width="70" height="34" rx="17" />
+                <g transform="translate(46,148) rotate(-35)">
+                  <rect class="wf-body" x="0" y="-8" width="34" height="16" rx="8" />
+                </g>
+                <circle class="wf-head wf-body" cx="26" cy="150" r="25" fill="url(#wf-grad-head)" />
+                <text class="figure-zzz" x="6" y="104">z</text>
+              </g>
+            </g>
+          </svg>
+        </div>
       </div>
 
       <div class="console">
@@ -402,8 +693,6 @@
           <span class="status-dot" aria-hidden="true"></span>
           <span id="status-label">Not connected</span>
         </span>
-
-        <button id="demo-start" class="btn-primary" type="button">Demo Start</button>
 
         <p class="section-label">Activities</p>
         <div class="activity-grid">
@@ -462,7 +751,7 @@
           </button>
         </div>
 
-        <div id="console-log" class="console-log">Click Demo Start to connect.</div>
+        <div id="console-log" class="console-log">Connecting to the simulator…</div>
       </div>
     </div>
 
@@ -472,21 +761,21 @@
       // dev server has processed this file. A static import throws instantly
       // on the bare specifier if this page is ever opened directly as a local
       // file instead of served — which would kill this *entire* script before
-      // the Demo Start button's click listener below ever got attached (the
-      // exact "nothing happens when I click it" symptom). Keeping both inside
-      // connect(), and the SDK import dynamic, means this script always
-      // finishes running and the guard logic below always gets a chance to
+      // it ever reaches the file:// guard below (the exact "nothing happens"
+      // symptom this caused when there was still a button to click). Keeping
+      // both inside connect(), and the SDK import dynamic, means this script
+      // always finishes running and the guard logic always gets a chance to
       // show something graceful instead of silently doing nothing.
 
       const statusPill = document.getElementById('status-pill')
       const statusLabel = document.getElementById('status-label')
-      const demoStartBtn = document.getElementById('demo-start')
       const activityButtons = Array.from(document.querySelectorAll('.activity-btn'))
       const logEl = document.getElementById('console-log')
       const appFrame = document.getElementById('app-frame')
       const placeholder = document.getElementById('phone-placeholder')
       const placeholderTitle = document.getElementById('placeholder-title')
       const placeholderSub = document.getElementById('placeholder-sub')
+      const wearerFigure = document.getElementById('wearer-figure')
 
       let client = null
 
@@ -519,13 +808,11 @@
       const DEV_SERVER_URL = 'http://localhost:5173'
 
       async function connect() {
-        // A previous Demo Start click (this session, or the tab was reloaded
-        // without ever calling disconnect()) may have left a client holding
-        // a live socket — close it out before opening a new one instead of
-        // silently leaking it. The firmware simulator itself already
-        // supports many simultaneous clients fine (that's proven elsewhere),
-        // so this is purely about not accumulating dead connections from
-        // *this* tab's own repeated clicks.
+        // Guards against ever accumulating two live sockets from this tab
+        // (e.g. a future code path calling connect() again) — the firmware
+        // simulator already supports many simultaneous clients fine (that's
+        // proven elsewhere), this is purely about not leaking this tab's own
+        // prior connection.
         if (client) {
           try {
             await client.disconnect()
@@ -535,7 +822,6 @@
           client = null
         }
 
-        demoStartBtn.disabled = true
         setStatus('connecting', 'Connecting…')
         try {
           const { WearableClient, createMockTransport } = await import('@wearables-poc/sdk')
@@ -556,8 +842,6 @@
         } catch (err) {
           setStatus('error', 'Connection failed')
           log(err?.message || String(err), 'err')
-        } finally {
-          demoStartBtn.disabled = false
         }
       }
 
@@ -578,17 +862,13 @@
           showPlaceholder('warn', 'Companion app unreachable', 'Make sure ./scripts/run_demo.sh is running.'),
         )
         appFrame.src = '/'
-      }
-
-      demoStartBtn.addEventListener('click', () => {
-        if (openedAsFile) return
-        showPlaceholder('', 'Restarting…', 'Reloading the companion app.')
-        appFrame.src = 'about:blank'
-        requestAnimationFrame(() => {
-          appFrame.src = '/'
-        })
+        // No separate "Demo Start" button — the phone screen's own Connect
+        // button already does the equivalent thing for the app itself, so
+        // the operator console's independent client (used only to send
+        // Workout/Rest/Sleep control commands) just connects automatically
+        // as soon as the page loads correctly.
         connect()
-      })
+      }
 
       activityButtons.forEach((btn) => {
         btn.addEventListener('click', async () => {
@@ -598,6 +878,7 @@
           try {
             const result = await client.sendControl('setActivityMode', { mode })
             activityButtons.forEach((b) => b.classList.toggle('active', b === btn))
+            wearerFigure.dataset.mode = mode
             log(`${result.message} ✓`, 'ok')
           } catch (err) {
             log(err.message || String(err), 'err')
