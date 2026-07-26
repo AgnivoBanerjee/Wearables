@@ -105,6 +105,51 @@
         background: #05070a;
       }
 
+      .phone-placeholder {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 32px;
+        text-align: center;
+        background: #05070a;
+      }
+
+      .placeholder-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--console-bg);
+        color: var(--console);
+        margin-bottom: 6px;
+      }
+      .phone-placeholder.warn .placeholder-icon {
+        background: rgba(245, 166, 35, 0.14);
+        color: var(--warn);
+      }
+
+      .placeholder-title {
+        font-family: var(--font-display);
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--text-h);
+        margin: 0;
+      }
+      .placeholder-sub {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        color: var(--text-dim);
+        margin: 0;
+        max-width: 28ch;
+        line-height: 1.6;
+      }
+
       .phone-label {
         font-family: var(--font-mono);
         font-size: 11px;
@@ -329,7 +374,21 @@
       <div class="phone-column">
         <span class="phone-label">Companion app — live</span>
         <div class="phone-frame">
-          <iframe id="app-frame" src="/" title="Pulse companion app"></iframe>
+          <iframe id="app-frame" title="Pulse companion app"></iframe>
+          <div id="phone-placeholder" class="phone-placeholder">
+            <span class="placeholder-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </span>
+            <p id="placeholder-title" class="placeholder-title">Loading…</p>
+            <p id="placeholder-sub" class="placeholder-sub">Connecting to the companion app.</p>
+          </div>
         </div>
       </div>
 
@@ -408,13 +467,16 @@
     </div>
 
     <script type="module">
-      import { WearableClient, createMockTransport } from '@wearables-poc/sdk'
-
-      // Same config the app itself uses (delivery/App.jsx) — reads the same
-      // .env so both stay pointed at the same simulator without duplicating
-      // config in two places.
-      const simulatorUrl = import.meta.env.VITE_SIMULATOR_WS_URL || 'ws://localhost:8765'
-      const deviceId = import.meta.env.VITE_SIM_DEVICE_ID || 'sim-device-001'
+      // No top-level `import ... from '@wearables-poc/sdk'` and no top-level
+      // `import.meta.env` reads here on purpose: both only resolve once Vite's
+      // dev server has processed this file. A static import throws instantly
+      // on the bare specifier if this page is ever opened directly as a local
+      // file instead of served — which would kill this *entire* script before
+      // the Demo Start button's click listener below ever got attached (the
+      // exact "nothing happens when I click it" symptom). Keeping both inside
+      // connect(), and the SDK import dynamic, means this script always
+      // finishes running and the guard logic below always gets a chance to
+      // show something graceful instead of silently doing nothing.
 
       const statusPill = document.getElementById('status-pill')
       const statusLabel = document.getElementById('status-label')
@@ -422,6 +484,9 @@
       const activityButtons = Array.from(document.querySelectorAll('.activity-btn'))
       const logEl = document.getElementById('console-log')
       const appFrame = document.getElementById('app-frame')
+      const placeholder = document.getElementById('phone-placeholder')
+      const placeholderTitle = document.getElementById('placeholder-title')
+      const placeholderSub = document.getElementById('placeholder-sub')
 
       let client = null
 
@@ -438,21 +503,86 @@
         logEl.innerHTML = cls ? `<span class="${cls}">${message}</span>` : message
       }
 
+      function showPlaceholder(state, title, sub) {
+        placeholder.className = `phone-placeholder ${state}`
+        placeholderTitle.textContent = title
+        placeholderSub.textContent = sub
+        placeholder.style.display = 'flex'
+      }
+
+      function hidePlaceholder() {
+        placeholder.style.display = 'none'
+      }
+
+      // The dev server this page and the companion app are both served
+      // from — same origin ./scripts/run_demo.sh's Vite process listens on.
+      const DEV_SERVER_URL = 'http://localhost:5173'
+
       async function connect() {
+        // A previous Demo Start click (this session, or the tab was reloaded
+        // without ever calling disconnect()) may have left a client holding
+        // a live socket — close it out before opening a new one instead of
+        // silently leaking it. The firmware simulator itself already
+        // supports many simultaneous clients fine (that's proven elsewhere),
+        // so this is purely about not accumulating dead connections from
+        // *this* tab's own repeated clicks.
+        if (client) {
+          try {
+            await client.disconnect()
+          } catch {
+            // already gone — nothing to clean up
+          }
+          client = null
+        }
+
+        demoStartBtn.disabled = true
         setStatus('connecting', 'Connecting…')
-        client = new WearableClient({ transport: createMockTransport({ url: simulatorUrl }) })
-        client.on('disconnected', () => setStatus('error', 'Disconnected'))
         try {
-          await client.connect(deviceId)
+          const { WearableClient, createMockTransport } = await import('@wearables-poc/sdk')
+          // Same config the app itself uses (delivery/App.jsx) — reads the
+          // same .env so both stay pointed at the same simulator without
+          // duplicating config in two places. Only reachable once Vite has
+          // processed this module, i.e. never in the file:// misuse case
+          // (which redirects to the served URL before this ever runs).
+          const simulatorUrl = import.meta.env.VITE_SIMULATOR_WS_URL || 'ws://localhost:8765'
+          const deviceId = import.meta.env.VITE_SIM_DEVICE_ID || 'sim-device-001'
+
+          const freshClient = new WearableClient({ transport: createMockTransport({ url: simulatorUrl }) })
+          freshClient.on('disconnected', () => setStatus('error', 'Disconnected'))
+          await freshClient.connect(deviceId)
+          client = freshClient
           setStatus('connected', `Connected — ${deviceId}`)
           log('Ready. Pick an activity to send a live Control Point command.')
         } catch (err) {
           setStatus('error', 'Connection failed')
-          log(err.message || String(err), 'err')
+          log(err?.message || String(err), 'err')
+        } finally {
+          demoStartBtn.disabled = false
         }
       }
 
+      const openedAsFile = location.protocol === 'file:'
+
+      if (openedAsFile) {
+        // Opened by double-clicking the file instead of through the dev
+        // server — a plain navigation (unlike fetch/import) isn't subject to
+        // CORS, so redirecting straight to the served URL is safe even
+        // cross-origin from file://. If the dev server isn't actually up,
+        // this just lands on the browser's own standard connection-refused
+        // page at that URL, which is a clear enough signal on its own.
+        showPlaceholder('', 'Opening the demo…', 'Redirecting to the served copy of this page.')
+        window.location.replace(`${DEV_SERVER_URL}/demo-control.html`)
+      } else {
+        appFrame.addEventListener('load', hidePlaceholder)
+        appFrame.addEventListener('error', () =>
+          showPlaceholder('warn', 'Companion app unreachable', 'Make sure ./scripts/run_demo.sh is running.'),
+        )
+        appFrame.src = '/'
+      }
+
       demoStartBtn.addEventListener('click', () => {
+        if (openedAsFile) return
+        showPlaceholder('', 'Restarting…', 'Reloading the companion app.')
         appFrame.src = 'about:blank'
         requestAnimationFrame(() => {
           appFrame.src = '/'
