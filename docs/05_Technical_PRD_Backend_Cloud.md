@@ -23,7 +23,7 @@ Built: `devices` (id, status, last_seen), `readings` (id, device_id, characteris
 
 ## 4. APIs
 
-Built: `POST /ingest` (app pushes a batch of readings, bearer-token auth), `GET /readings?characteristic=&limit=` (latest-per-characteristic, used for hydration-on-load — see `docs/14_System_Design_Document.md` §7.5).
+Built: `POST /ingest` (app pushes a batch of readings, bearer-token auth), `GET /readings?characteristic=&limit=` (latest-per-characteristic, used for hydration-on-load — see `docs/14_System_Design_Document.html` §7.5).
 
 **M4/Flex, not built** — would serve the deferred Trends/Alerts screens (`docs/06_Wireframes.md`), not the actual Onboarding/Live screens that exist today: `GET /aggregates?range=daily|weekly`, `GET /alerts`, `POST /auth/login` (real token issuance — the current token is a fixed config value, not endpoint-issued).
 

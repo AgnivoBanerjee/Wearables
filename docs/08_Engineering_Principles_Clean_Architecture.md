@@ -69,7 +69,7 @@ A library, not a service, but the same split still pays off — it's what makes 
 - **Application (`WearableClient`, the facade):** orchestrates — takes an injected `Transport`, re-emits typed events to consumers, tracks per-characteristic `missedCount`. Touches no bytes and imports neither `protocol.js` nor `models.js`.
 - **Ports:** `Transport` (`connect`, `disconnect`, `write(ControlCommand)`, `onNotification(reading)`, `onDisconnect`).
 - **Adapters (v1 → upgrade path):** `MockTransport` now (talks to the firmware simulator's mocked-BLE endpoint) → `BleTransport` later (Web Bluetooth or a native BLE library) — same port, `WearableClient`'s code doesn't change.
-- **The correction itself is a live example of §2's two tests catching a real violation**: `protocol.js` living in `domain/` was fine on its own, but once it moved to `adapters/` (matching `gatt_codec.py`), `WearableClient` calling it directly became "application importing a concrete adapter" — caught and fixed by pushing encode/decode into `MockTransport`. See `09_Block_Diagrams.md` §8 for the full before/after.
+- **The correction itself is a live example of §2's two tests catching a real violation**: `protocol.js` living in `domain/` was fine on its own, but once it moved to `adapters/` (matching `gatt_codec.py`), `WearableClient` calling it directly became "application importing a concrete adapter" — caught and fixed by pushing encode/decode into `MockTransport`. See `09_Block_Diagrams.html` §8 for the full before/after.
 
 ### Companion app
 - **Domain/Application:** view-state logic (`liveViewState.js` — currentHr/todaySteps/batteryPercent/connectionStatus) — independent of how data arrives or how it's rendered.
@@ -101,4 +101,4 @@ A library, not a service, but the same split still pays off — it's what makes 
 
 The SDK (`sdk/`) is a library rather than a service, but as built it uses the same generic folder names as everywhere else, not domain-specific ones: `domain/` (`models.js` — reading shapes), `application/` (`WearableClient.js`, `ports.js`), `adapters/` (`protocol.js`, `MockTransport.js`). No `delivery/` — a library's "delivery layer" is just its public exports (`index.js`).
 
-See [09_Block_Diagrams.md](./09_Block_Diagrams.md) for how this maps to actual data flow per component.
+See [09_Block_Diagrams.html](./09_Block_Diagrams.html) for how this maps to actual data flow per component.

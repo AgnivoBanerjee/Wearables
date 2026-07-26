@@ -45,7 +45,7 @@ Design choices worth stating explicitly, since "SDK quality and developer experi
 
 - **Unit (`adapters/protocol.js`):** encode/decode round-trip tests against the exact byte layouts in `03_...` §4.1 — e.g., a 2-byte Heart Rate Measurement payload decodes to the right bpm and flags, a malformed/truncated payload raises rather than silently returning garbage.
 - **Unit (`WearableClient`):** drive it against a fake `Transport` (not the real mock server) to verify event wiring, sequence-gap detection, and control-point request/response — fast, no network/process involved.
-- **Deliberately no automated cross-process integration test** — spinning up the Python firmware simulator inside a JS test run adds real flakiness for little gain. Instead, `sdk/examples/standalone-demo.js` run manually against a live simulator is both the integration proof and the literal artifact the M3 demo criterion asks for ("the SDK working standalone"). A documented scope choice, not an oversight — see `docs/14_System_Design_Document.md` §9.
+- **Deliberately no automated cross-process integration test** — spinning up the Python firmware simulator inside a JS test run adds real flakiness for little gain. Instead, `sdk/examples/standalone-demo.js` run manually against a live simulator is both the integration proof and the literal artifact the M3 demo criterion asks for ("the SDK working standalone"). A documented scope choice, not an oversight — see `docs/14_System_Design_Document.html` §9.
 
 ## 5. Non-functional requirements
 

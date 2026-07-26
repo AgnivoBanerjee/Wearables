@@ -104,4 +104,4 @@ This resolves the open questions from the first draft — decisions below.
 
 ---
 
-**Standing engineering rules for implementation:** all code follows clean/hexagonal architecture (see [08_Engineering_Principles_Clean_Architecture.md](./08_Engineering_Principles_Clean_Architecture.md)) so any layer or component can be replaced or debugged in isolation — this is what makes the lean-v1-then-upgrade table above actually cheap to execute. Data flow per module is diagrammed in [09_Block_Diagrams.md](./09_Block_Diagrams.md). Project history is tracked continuously in [00_Journey_Log.md](./00_Journey_Log.md).
+**Standing engineering rules for implementation:** all code follows clean/hexagonal architecture (see [08_Engineering_Principles_Clean_Architecture.md](./08_Engineering_Principles_Clean_Architecture.md)) so any layer or component can be replaced or debugged in isolation — this is what makes the lean-v1-then-upgrade table above actually cheap to execute. Data flow per module is diagrammed in [09_Block_Diagrams.html](./09_Block_Diagrams.html). Project history is tracked continuously in [00_Journey_Log.md](./00_Journey_Log.md).

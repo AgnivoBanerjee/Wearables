@@ -84,7 +84,7 @@ cp .env.example .env   # simulator/backend URLs; defaults match the local setup 
 ./scripts/run_demo.sh
 ```
 
-Starts the firmware simulator, backend, and companion app together, then open `http://localhost:5173`. Ctrl-C stops all three cleanly. See [`docs/11_Milestone_2_Explained.md`](./docs/11_Milestone_2_Explained.md) §7 for what to click through once it's running (including the persistence-proof step).
+Starts the firmware simulator, backend, and companion app together, then open `http://localhost:5173`. Ctrl-C stops all three cleanly. See [`docs/11_Milestone_2_Explained.html`](./docs/11_Milestone_2_Explained.html) §7 for what to click through once it's running (including the persistence-proof step).
 
 If a port's already in use from a previous run that didn't shut down cleanly: `lsof -i :8765 -i :8000 -i :5173` to find the stray process, then `kill -9 <PID>`.
 
