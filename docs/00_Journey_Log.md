@@ -268,15 +268,21 @@ Agnivo's follow-up: even at low bpm the rings pulsed too fast to read as calm. T
 
 Fixed with two changes in `LiveScreen.jsx`/`index.css`: dropped to a single ring (a real heartbeat is one event per cycle, not two overlapping ones), and stretched the duration by 1.6x — a deliberate departure from literal bpm-accuracy in favor of actually communicating "calm," since strict physiological timing wasn't the goal. Verified live: at HR 53 the computed `--beat-duration` went from 1.15s (old, 2 staggered rings ≈ 0.58s effective gap) to 1.81s with a single ring — roughly 3x calmer — while a workout-range bpm still computes a noticeably shorter interval (~0.64s), keeping the two states clearly distinguishable. All 12 tests still pass.
 
----
-*Next entries will be appended as work continues.*
-
 **2026-07-27 — Battery demoted from a stat-card to a small top-bar chip**
 Agnivo's point: battery isn't a health metric on the same footing as HR/steps — a user doesn't watch it the way they watch the other two — so it shouldn't occupy equal visual weight in the stat grid, and belongs positioned separately from the actual health data.
 
 Rewrote `BatteryIndicator.jsx` from a full `.stat-card` (icon chip, big number, label, progress bar) down to a small inline `.battery-chip` — a 13px icon plus percentage, styled like the existing status/device-name pills — and moved it into `.top-row`, next to the device name, instead of the stat grid. Steps now renders as a single full-width `.stat-card` on its own (the two-column `.stat-grid` wrapper is gone, since there's only one stat left to hold). Removed the now-dead CSS that only existed for the old battery treatment: `.stat-card-battery`/`.stat-card-low` (top-accent-bar modifiers), `.stat-icon-chip-battery`/`.stat-icon-chip-low`, and the `.battery-bar`/`.battery-fill` progress-bar rules.
 
 Verified live: battery shows as a compact "94%" pill beside "AGNIVO'S SMART WATCH" in the header, clearly de-emphasized relative to the HR hero and the now full-width steps card. All 12 tests still pass (the null-battery-percent case now renders nothing instead of an invisible placeholder card, which no test asserted on directly).
+
+**2026-07-27 — Repo audit ahead of sharing with the interviewer; `milestone-3` tagged**
+The interviewer asked Agnivo to share the repo directly and will review it before scheduling a call — first real "outside eyes on this" moment, so worth a deliberate pass rather than just sending a link. Checked the hard privacy constraint first: `private-notes/interview_prep_qna.md` confirmed never tracked (`git ls-files` empty for it, `git check-ignore -v` confirms the `.gitignore` rule is catching it) — safe regardless of what access the interviewer gets.
+
+Found two real staleness issues by diffing `CLAUDE.md`'s claims against actual `git log`: (1) the "Current status" section still said "M3's commit is pending," when M3.1/M3.2/M3.3 were committed days ago and several more commits had landed on top since (SDK domain/adapter fix, Pulse redesign, the demo control panel + `SetActivityModeCommand`, today's onboarding/Live-screen redesign, docs-to-HTML consolidation) — none of that later work was mentioned in "Current status" at all. (2) `milestone-1`/`milestone-2` tags existed but `milestone-3` never got created, despite M3 being fully done per the standing git rule. Rewrote "Current status" to list everything actually landed since M3, and tagged `milestone-3` at current `HEAD` (`7a154a0`).
+
+Checked `README.md` too, expecting the same staleness (an earlier read this session had shown a stale "companion-app not scaffolded yet, run `npm create vite`" section) — found it already corrected, apparently by a different Claude Code session's doc-audit pass, along with `sdk/` being documented and "What's next" already saying M1–M3 are done. No README changes needed.
+
+Also noticed this file itself had a stray mid-document "Next entries will be appended..." closing marker before the final one (from a session that appended past where the marker was) — removed the duplicate, kept one at the true end.
 
 ---
 *Next entries will be appended as work continues.*
