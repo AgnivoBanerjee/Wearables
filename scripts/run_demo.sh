@@ -42,7 +42,11 @@ PIDS+=("$!")
 sleep 1
 
 echo "Starting backend (http://localhost:8000)..."
-(cd "$ROOT/backend" && exec .venv/bin/uvicorn delivery.main:app --port 8000) &
+# --host 0.0.0.0, not the default 127.0.0.1: a real device (companion-app-native
+# on a physical phone) reaches this over the LAN, not loopback -- uvicorn's
+# default silently only accepts connections from this machine itself, which
+# would make the backend unreachable from a phone with no error to explain why.
+(cd "$ROOT/backend" && exec .venv/bin/uvicorn delivery.main:app --host 0.0.0.0 --port 8000) &
 PIDS+=("$!")
 
 sleep 1
