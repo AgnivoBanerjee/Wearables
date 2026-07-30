@@ -14,7 +14,7 @@
  *
  * @format
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLiveView } from '@wearables-poc/companion-core'
 import { StatusBar, StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -23,7 +23,14 @@ import { createNativeDeviceConnection } from './src/adapters/nativeDeviceConnect
 import { DebugOverlay } from './src/delivery/DebugOverlay'
 import { LiveScreen } from './src/delivery/LiveScreen'
 import { Onboarding } from './src/delivery/Onboarding'
+import { SplashScreen } from './src/delivery/SplashScreen'
 import { useTheme } from './src/delivery/theme'
+
+// Long enough to read as a deliberate brand moment, not a glitch -- short
+// enough not to feel like a stall. See SplashScreen.tsx's own comment for
+// why this exists at all (papering over a real black-flash gap between
+// iOS's native LaunchScreen and RN's first JS-driven frame).
+const SPLASH_DURATION_MS = 1400
 
 // Matches the sim-device-001 / "Agnivo's Smart Watch" convention used
 // throughout this project (firmware-esp32/main.c's DEVICE_NAME, companion-
@@ -71,11 +78,26 @@ const deviceConnection = createNativeDeviceConnection()
 function App() {
   const theme = useTheme()
   const [paired, setPaired] = useState(false)
+  const [showSplash, setShowSplash] = useState(true)
   const viewState = useLiveView(paired, {
     deviceId: config.deviceId,
     deviceConnection,
     backendClient,
   })
+
+  useEffect(() => {
+    const timer = setTimeout(() => setShowSplash(false), SPLASH_DURATION_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
+  if (showSplash) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar barStyle="dark-content" />
+        <SplashScreen />
+      </SafeAreaProvider>
+    )
+  }
 
   return (
     <SafeAreaProvider>
