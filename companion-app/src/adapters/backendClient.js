@@ -1,5 +1,6 @@
 /**
- * Adapter implementing the BackendClient port (../application/ports.js):
+ * Adapter implementing the BackendClient port (@wearables-poc/companion-core's
+ * application/ports.js):
  * forwards readings to the backend's ingestion API and fetches the latest
  * known snapshot on load. The backend's `Reading` shape is flatter than
  * the firmware's (a single numeric `value`, docs/09 §7) — this adapter is
@@ -25,7 +26,7 @@ function toBackendValue(reading) {
   }
 }
 
-/** @returns {import('../application/ports').BackendClient} */
+/** @returns {import('@wearables-poc/companion-core/src/application/ports').BackendClient} */
 export function createBackendClient({ baseUrl, authToken }) {
   function authHeaders() {
     return {

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useLiveView } from '../application/useLiveView'
+import { useLiveView } from '@wearables-poc/companion-core'
 import { createBackendClient } from '../adapters/backendClient'
 import { createWearableDeviceConnection } from '../adapters/wearableClientDeviceConnection'
 import { LiveScreen } from './LiveScreen'

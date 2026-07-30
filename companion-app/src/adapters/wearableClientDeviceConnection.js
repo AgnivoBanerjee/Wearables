@@ -1,6 +1,7 @@
 /**
- * Adapter implementing the DeviceConnection port (../application/ports.js)
- * via the SDK's WearableClient instead of a raw WebSocket — this is the
+ * Adapter implementing the DeviceConnection port (@wearables-poc/companion-core's
+ * application/ports.js) via the SDK's WearableClient instead of a raw
+ * WebSocket — this is the
  * whole point of Milestone 3: the app no longer knows the transport is a
  * WebSocket, let alone that it used to speak raw JSON (docs/04 §2).
  *
@@ -22,7 +23,7 @@ const DEVICE_STATUS_TO_APP_STATUS = {
   RECONNECTING: 'reconnecting',
 }
 
-/** @returns {import('../application/ports').DeviceConnection} */
+/** @returns {import('@wearables-poc/companion-core/src/application/ports').DeviceConnection} */
 export function createWearableDeviceConnection({ simulatorUrl }) {
   return function connect(deviceId, { onReading, onStatusChange }) {
     const transport = createMockTransport({ url: simulatorUrl })
