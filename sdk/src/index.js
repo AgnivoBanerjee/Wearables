@@ -11,4 +11,5 @@
  */
 export { WearableClient } from './application/WearableClient.js'
 export { createMockTransport } from './adapters/MockTransport.js'
+export { createBleTransport } from './adapters/BleTransport.js'
 export { ConnectionError, PayloadTooLargeError, ProtocolDecodeError, TimeoutError } from './errors.js'

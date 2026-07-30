@@ -6,10 +6,14 @@
   "description": "Reusable client library abstracting the wearable's BLE GATT protocol (docs/12_Technical_PRD_SDK.md).",
   "main": "src/index.js",
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./src/adapters/BleTransportNative.js": "./src/adapters/BleTransportNative.js"
   },
   "scripts": {
     "test": "vitest run"
+  },
+  "dependencies": {
+    "react-native-ble-manager": "^12.5.1"
   },
   "devDependencies": {
     "vitest": "^4.1.10"
