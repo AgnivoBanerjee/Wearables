@@ -30,6 +30,19 @@ pgdata/
 .idea/
 .DS_Store
 
+# ESP-IDF build artifacts and generated (not hand-authored) config —
+# regenerated automatically by `idf.py set-target`/`build`, so there's
+# nothing to track; sdkconfig.defaults is the hand-authored source of
+# truth and IS tracked.
+firmware-esp32/build/
+firmware-esp32/sdkconfig
+
+# eim's own saved install config — has personal absolute paths baked in
+# (e.g. /Users/agnivobanerjee/.espressif/...), not portable to another
+# machine. scripts/setup_esp32_toolchain.sh is the real, portable
+# reproduction of this install, not this file.
+eim_config.toml
+
 # Private interview-prep notes — personal study aid, never shared with the
 # interviewer even though the rest of this repo is. Keep this ignored.
 private-notes/
