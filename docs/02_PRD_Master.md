@@ -24,9 +24,11 @@ A fitness-conscious individual who wants to see their heart rate and activity in
 
 ## 5. Non-goals (for this POC)
 
-- Real BLE radio hardware — the protocol is real; the radio link is mocked (see [01_Architecture_Overview.md](./01_Architecture_Overview.md) §7, explicitly allowed by the brief).
+**Superseded 2026-07-31 — the two biggest items below no longer hold.** The original v1 scope (this section, as first written) deliberately mocked the radio and stood in a web app for a native one. A later interviewer-driven pivot (branch `ble-hardware-port`) built and hardware-verified both: a real ESP32-C6 + NimBLE GATT server (`firmware-esp32/`) and a React Native companion app (`companion-app-native/`) connected over genuine Bluetooth, live-streaming real sensor data end to end. See `docs/12_Technical_PRD_SDK.md` §9 and `docs/03_Technical_PRD_Firmware_Simulator.md` §9. The web app (`companion-app/`) still uses the mocked transport by default — kept as the fast-iteration path, not replaced.
+
+- ~~Real BLE radio hardware~~ — superseded above; see `firmware-esp32/`.
 - Production-grade scale, multi-tenant security, or regulatory (HIPAA/FDA) compliance.
-- A native mobile app — a web app is the confirmed stand-in (discussed and decided, not defaulted-to; see architecture doc §7). Effort goes into the BLE protocol and SDK instead, which matter more to evaluation.
+- ~~A native mobile app~~ — superseded above; see `companion-app-native/`.
 - ML-based insights (v1 analytics is rule-based).
 - Publishing the SDK to npm or an app store — it's a real package, locally consumed.
 
@@ -75,4 +77,6 @@ Full list in [01_Architecture_Overview.md](./01_Architecture_Overview.md) §5. H
 
 ## 10. Out of scope / future work
 
-SpO2, sleep staging, native mobile app with real BLE, real embedded firmware on physical MCU, ML-based insights, multi-tenant auth, HIPAA-grade compliance, admin/fleet dashboard beyond a minimal stub, publishing the SDK externally.
+SpO2, sleep staging, ML-based insights, multi-tenant auth, HIPAA-grade compliance, admin/fleet dashboard beyond a minimal stub, publishing the SDK externally.
+
+~~Native mobile app with real BLE, real embedded firmware on physical MCU~~ — superseded 2026-07-31, see §5's note above; both are now built and hardware-verified live (`firmware-esp32/`, `companion-app-native/`).

@@ -327,6 +327,7 @@ flowchart TB
     <section id="s3">
       <h2 class="section-title"><span class="num">03</span>Companion app — internal blocks</h2>
       <p><strong>Corrected 2026-07-24:</strong> this diagram previously showed a stale <code>WebSocket-to-Simulator (M1)</code> adapter (retired in M3.3) and a Trends/Alerts screen pair that were never built. Only two screens exist: Onboarding and Live.</p>
+      <p><strong>Updated 2026-07-30:</strong> <code>liveViewState.js</code>, <code>readingBatcher.js</code>, and <code>useLiveView.js</code>/<code>ports.js</code> moved out of this app into a new sibling package, <code>companion-core/</code> — both <code>companion-app</code> (web) and the new <code>companion-app-native/</code> (React Native, started the same day) consume the same domain/application code unchanged, only swapping <code>adapters/</code> and <code>delivery/</code>. This isn't the firmware/SDK-style "independent implementations of one spec" duplication (§8 below) — web and native React share the same language and reconciler, just a different renderer, so the logic is genuinely one implementation, shared, not two written to agree.</p>
     </section>
 
     <section id="s3b" class="wide" style="margin-top:-2rem;">
@@ -340,40 +341,46 @@ flowchart TB
     classDef delivery fill:#E6EAF0,stroke:#4A5C78,color:#2E3A4D,stroke-width:1.5px
     classDef port fill:#F2F2F2,stroke:#9A9A9A,color:#444444,stroke-dasharray: 3 3
 
-    subgraph "Ports (interfaces)"
-        P3["DeviceConnection"]
-        P4["BackendClient"]
+    subgraph "companion-core/ (shared package, since 2026-07-30)"
+        VSA["liveViewState.js + readingBatcher.js&lt;br/&gt;(currentHr, todaySteps, batteryPercent,&lt;br/&gt;connectionStatus, lastUpdated)"]
+        UC["useLiveView.js&lt;br/&gt;(the use case — ticks, batches, hydrates)"]
+        subgraph "Ports (interfaces)"
+            P3["DeviceConnection"]
+            P4["BackendClient"]
+        end
+        UC --&gt; VSA
+        P3 --&gt; UC
+        P4 --&gt; UC
     end
-    subgraph "Adapters (v1 → future)"
-        A4["wearableClientDeviceConnection.js&lt;br/&gt;(SDK-backed, since M3.3)"]
+
+    subgraph "companion-app/ (web) — adapters + delivery only"
+        A4["wearableClientDeviceConnection.js&lt;br/&gt;(SDK MockTransport/BleTransport-backed)"]
         A5["backendClient.js (M2+)"]
-        A6["BLE-Central (future,&lt;br/&gt;via the SDK's own transport swap)"]
-    end
-    subgraph "Domain / Application"
-        VSA["liveViewState.js&lt;br/&gt;(currentHr, todaySteps, batteryPercent,&lt;br/&gt;connectionStatus, lastUpdated)"]
-    end
-    subgraph Delivery
         UIA["Onboarding"]
-        UIB["LiveScreen&lt;br/&gt;(+ icons.jsx, Sparkline.jsx,&lt;br/&gt;useRecentValues.js — redesign, 2026-07-24)"]
+        UIB["LiveScreen&lt;br/&gt;(+ icons.jsx, Sparkline.jsx, useRecentValues.js)"]
+    end
+    subgraph "companion-app-native/ (RN) — adapters + delivery only"
+        A6["BleTransportNative.js&lt;br/&gt;(react-native-ble-manager, hardware-verified 2026-07-31 —&lt;br/&gt;see sdk/'s own §8 for internals)"]
+        UIC["Onboarding + LiveScreen&lt;br/&gt;(RN primitives, built 2026-07-30 —&lt;br/&gt;Animated + react-native-svg, not a JSX reuse)"]
     end
 
     A4 --&gt; P3
-    A6 -.-> P3
     A5 --&gt; P4
-    P3 --&gt; VSA
-    P4 --&gt; VSA
-    VSA --&gt; UIA
-    VSA --&gt; UIB
+    A6 --&gt; P3
+    UC --&gt; UIA
+    UC --&gt; UIB
+    UC --&gt; UIC
 
-    class VSA domain
+    class VSA,UC domain
     class A4,A5,A6 adapters
     class P3,P4 port
-    class UIA,UIB delivery
+    class UIA,UIB,UIC delivery
 </pre>
         </div>
-        <figcaption>Fig. 3 — companion app internals, as actually built (only Onboarding + Live)</figcaption>
+        <figcaption>Fig. 3 — companion-core as the shared domain/application layer, consumed by both the web and (in-progress) native delivery shells</figcaption>
       </figure>
       <p style="max-width:var(--measure);"><strong>M4/Flex, not built:</strong> Trends and Alerts screens (<code>docs/06_Wireframes.md</code> §3–4), and the alert-threshold/daily-totals logic they'd need — not part of <code>liveViewState.js</code> today, which only ever tracks the latest reading per characteristic.</p>
+      <p style="max-width:var(--measure);"><strong>companion-app-native, app shell complete (2026-07-30):</strong> scaffold, <code>companion-core</code> wiring, native BLE permissions, <code>BleTransportNative.js</code> (§8 below has the transport's own internals), and now Onboarding/LiveScreen in RN primitives with a real composition root (<code>App.tsx</code>) are all built and tested. Building this surfaced a real cross-package React-duplication bug — <code>companion-core</code>'s peer-dependency <code>react</code> was getting auto-installed as a second copy, breaking hooks — fixed via <code>peerDependenciesMeta</code> plus a forced single-instance alias in both this app's Jest/Metro config <em>and</em> <code>companion-app</code>'s own Vite config, then verified live against the real running web app (streaming real data, zero console errors), not just re-run tests. Not yet flashed/run on an actual device or simulator — blocked on Xcode/Android SDK.</p>
     </section>
 
     <section id="s4">
@@ -642,6 +649,8 @@ flowchart TB
       <p style="max-width:var(--measure);"><strong>Updated 2026-07-24:</strong> Agnivo spotted that <code>domain/protocol.js</code> was doing the same job as <code>firmware-simulator/adapters/gatt_codec.py</code> — wire-format encode/decode — while being classified <code>domain/</code> here and <code>adapters/</code> there. Fixed in two steps: (1) added <code>domain/models.js</code>, mirroring <code>firmware-simulator/domain/models.py</code> — plain factory functions defining what a decoded reading <em>means</em>, with no wire-format knowledge; (2) moved the byte-packing logic to <code>adapters/protocol.js</code>, which now constructs <code>domain/models.js</code>'s shapes from bytes instead of inventing them inline.</p>
       <p style="max-width:var(--measure);">That move surfaced a second, sharper issue: <code>WearableClient</code> (application) called <code>decode()</code>/<code>encode*()</code> directly, which was fine while <code>protocol.js</code> was <code>domain/</code> but became application importing a concrete adapter module the moment it moved to <code>adapters/</code> — the same class of violation just fixed in <code>mock_ble_sink.py</code>, running in the opposite direction. Fixed by pushing wire-format translation entirely into <code>MockTransport.js</code>: the <code>Transport</code> port now exchanges decoded reading objects and semantic <code>ControlCommand</code>s, never raw bytes.</p>
       <p style="max-width:var(--measure);"><strong>Updated 2026-07-24 (later the same day):</strong> added <code>encodeSetActivityMode</code> (opcode <code>0x04</code>), mirroring the firmware's new <code>SetActivityModeCommand</code> byte-for-byte — the live demo control panel's Workout/Rest/Sleep buttons call <code>client.sendControl('setActivityMode', { mode })</code>, routed by <code>MockTransport.js</code>'s <code>CONTROL_ENCODERS</code> map; <code>WearableClient</code> needed no changes.</p>
+      <p style="max-width:var(--measure);"><strong>Updated 2026-07-30:</strong> the single dashed "future" transport box is now two real, built adapters — <code>BleTransport.js</code> (Web Bluetooth, 2026-07-29) and <code>BleTransportNative.js</code> (native, 2026-07-30) — both implementing the same <code>Transport</code> port as <code>MockTransport.js</code>, confirming the transport-agnostic design actually holds under a second and third real implementation, not just the first. The two real-BLE adapters share UUID constants via a new <code>adapters/bleUuids.js</code> rather than each keeping its own copy. <code>BleTransportNative.js</code> is deliberately <em>not</em> re-exported from the shared barrel (<code>./index.js</code>) — it's reached via a dedicated <code>package.json</code> subpath export instead, so the plain web app's bundler never has to resolve the native-only BLE package it doesn't use (see <code>docs/12_Technical_PRD_SDK.md</code> §9 for the full reasoning).</p>
+      <p style="max-width:var(--measure);"><strong>Updated 2026-07-31 — library swap + hardware-verified:</strong> <code>BleTransportNative.js</code>'s first library, <code>react-native-ble-plx</code>, connected in isolation but its event-based notifications never arrived on a real device — it has no <code>codegenConfig</code>, relying on a legacy event pattern confirmed structurally incompatible with this app's React Native New Architecture (Bridgeless). Replaced with <code>react-native-ble-manager</code> (a genuine TurboModule spec), which fixed event delivery for real. The full chain — real ESP32-C6 → real BLE → <code>companion-app-native</code> on a physical iPhone — is now verified live, streaming heart rate and step count. Full writeup: <code>docs/12_Technical_PRD_SDK.md</code> §9.</p>
       <figure class="diagram">
         <div class="mermaid-card">
 <pre class="mermaid">
@@ -656,13 +665,15 @@ flowchart TB
     subgraph "domain/models.js"
         MDL["heartRateReading / batteryLevelReading /&lt;br/&gt;stepCountReading / statusChangeReading&lt;br/&gt;— the shape of a decoded reading, no wire knowledge"]
     end
-    subgraph "adapters/protocol.js"
+    subgraph "adapters/protocol.js + bleUuids.js"
         DEC["decode(frame) → constructs a domain/models.js shape"]
         ENC["encodeSetPlaybackSpeed / encodeRequestSync /&lt;br/&gt;encodeOtaStub / encodeSetActivityMode → bytes"]
+        UUIDS["bleUuids.js — shared service/characteristic&lt;br/&gt;UUID constants (real-BLE adapters only)"]
     end
-    subgraph "adapters/MockTransport.js"
-        MT["MockTransport (v1)&lt;br/&gt;owns the WebSocket + reconnect backoff&lt;br/&gt;+ calls decode/encode — bytes never leave this file"]
-        BT["BleTransport (future — Web Bluetooth /&lt;br/&gt;react-native-ble-plx)"]
+    subgraph "adapters/ — three Transport implementations"
+        MT["MockTransport.js&lt;br/&gt;owns the WebSocket + reconnect backoff&lt;br/&gt;+ calls decode/encode — bytes never leave this file"]
+        BT["BleTransport.js&lt;br/&gt;Web Bluetooth (2026-07-29)"]
+        BTN["BleTransportNative.js&lt;br/&gt;react-native-ble-manager (2026-07-31, hardware-verified)&lt;br/&gt;— reached via a package.json subpath export,&lt;br/&gt;not the shared barrel"]
     end
     subgraph "application/"
         WC2["WearableClient (facade)&lt;br/&gt;connect, on(event, cb), sendControl, disconnect&lt;br/&gt;+ per-characteristic missedCount tracking&lt;br/&gt;— touches no bytes, no protocol.js, no models.js"]
@@ -671,28 +682,36 @@ flowchart TB
 
     DEC --&gt; MDL
     MT --&gt; DEC
+    BT --&gt; DEC
+    BTN --&gt; DEC
+    BT --&gt; UUIDS
+    BTN --&gt; UUIDS
     ENC --&gt; MT
+    ENC --&gt; BT
+    ENC --&gt; BTN
     MT -->|"decoded reading"| PT --&gt; WC2
+    BT --&gt; PT
+    BTN --&gt; PT
     WC2 -->|"ControlCommand {name, params}"| PT --&gt; MT
-    WC2 -->|"5 typed events"| CONSUMER["Consumer&lt;br/&gt;(companion app, examples/standalone-demo.js, ...)"]
-    PT -.-> BT
+    WC2 -->|"5 typed events"| CONSUMER["Consumer&lt;br/&gt;(companion app, companion-app-native, examples/standalone-demo.js, ...)"]
 
     class MDL domain
     class WC2 application
     class PT port
-    class DEC,ENC,MT adapters
+    class DEC,ENC,UUIDS,MT,BT,BTN adapters
     class CONSUMER delivery
 </pre>
         </div>
-        <figcaption>Fig. 8 — the SDK's internal layering, corrected 2026-07-24; the dashed node is a port, not a class</figcaption>
+        <figcaption>Fig. 8 — the SDK's internal layering; three real Transport adapters as of 2026-07-30, all implementing one port</figcaption>
       </figure>
       <p style="max-width:var(--measure);"><strong>Notes:</strong></p>
       <ul style="max-width:var(--measure);">
         <li><code>domain/models.js</code> imports nothing — pure shape definitions. <code>adapters/protocol.js</code> imports <code>domain/models.js</code> (adapter depends on domain, never the reverse). <code>application/WearableClient.js</code> imports neither — it only knows the <code>Transport</code> port's shape.</li>
-        <li>Whoever composes the client (the companion app's <code>delivery/App.jsx</code>, or <code>examples/standalone-demo.js</code>) builds a concrete <code>MockTransport</code> and injects it — <code>WearableClient</code> never imports <code>MockTransport</code> directly.</li>
+        <li>Whoever composes the client (the companion app's <code>delivery/App.jsx</code>, or <code>examples/standalone-demo.js</code>) builds a concrete transport and injects it — <code>WearableClient</code> never imports any of the three adapters directly.</li>
         <li><strong><code>onDisconnect</code> is a real port method</strong>: a socket can drop with no GATT notification to explain it, so <code>WearableClient</code> needs a channel for that distinct from decoded readings. Two separate emitted events, not one: <code>'statusChange'</code> (the device's own reported state) and <code>'disconnected'</code> (the transport lost the socket).</li>
         <li>The M3 demo criterion — running <code>WearableClient</code> from a plain script with no app UI — is <code>sdk/examples/standalone-demo.js</code>. Re-verified live after this refactor: telemetry, <code>statusChange</code>, and a <code>setPlaybackSpeed(10x)</code> control round-trip (with the HR ramp visibly speeding up afterward) all still work.</li>
         <li><code>ts</code> on every emitted reading is stamped by <code>WearableClient</code> at receipt (<code>Date.now()</code>), not decoded from the wire — real BLE notifications aren't timestamped either.</li>
+        <li><code>BleTransportNative.js</code> is verified only with a mocked <code>BleManager</code> (<code>sdk/test/bleTransportNative.test.js</code>) — real behavior needs an actual device build, same "not yet hardware-verified" flag as <code>BleTransport.js</code> and the ESP32 firmware carried until each was actually run for real.</li>
       </ul>
     </section>
 

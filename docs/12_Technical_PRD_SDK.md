@@ -1,7 +1,7 @@
 # Technical PRD — SDK (BLE Abstraction Library)
 
-**Status:** Built & demoed, Milestone 3 (2026-07-16 → 2026-07-23), with a same-day architecture correction on 2026-07-24 (see §2). Added when the real assignment brief made "a reusable SDK that abstracts BLE communication" an explicit, separately-evaluated deliverable.
-**Related:** [01_Architecture_Overview.md](./01_Architecture_Overview.md), [03_Technical_PRD_Firmware_Simulator.md](./03_Technical_PRD_Firmware_Simulator.md) §4 (the protocol this SDK wraps), [04_Technical_PRD_Companion_App.md](./04_Technical_PRD_Companion_App.md) (the SDK's first consumer)
+**Status:** Built & demoed, Milestone 3 (2026-07-16 → 2026-07-23), with a same-day architecture correction on 2026-07-24 (see §2). Added when the real assignment brief made "a reusable SDK that abstracts BLE communication" an explicit, separately-evaluated deliverable. **Living document** — kept current alongside every SDK-affecting change, per standing project rule; see §8 for the real-BLE pivot in progress since 2026-07-29.
+**Related:** [01_Architecture_Overview.md](./01_Architecture_Overview.md), [03_Technical_PRD_Firmware_Simulator.md](./03_Technical_PRD_Firmware_Simulator.md) §4 (the protocol this SDK wraps) and §9 (the real ESP32 hardware port), [04_Technical_PRD_Companion_App.md](./04_Technical_PRD_Companion_App.md) (the SDK's first consumer)
 
 ## 1. Purpose
 
@@ -41,7 +41,7 @@ Design choices worth stating explicitly, since "SDK quality and developer experi
 - **`missedCount` is surfaced, not hidden** — per `03_...` §4.3, BLE notifications aren't guaranteed; a good SDK tells the truth about that instead of presenting an artificially perfect stream.
 - **Errors are typed, not thrown strings** — `connect()` rejects with a `ConnectionError`/`TimeoutError` distinguishable by type, so a consuming app can handle "device not found" differently from "connection dropped mid-stream."
 
-## 4. Testing strategy — as built (23 tests)
+## 4. Testing strategy — as built (34 tests)
 
 - **Unit (`adapters/protocol.js`):** encode/decode round-trip tests against the exact byte layouts in `03_...` §4.1 — e.g., a 2-byte Heart Rate Measurement payload decodes to the right bpm and flags, a malformed/truncated payload raises rather than silently returning garbage.
 - **Unit (`WearableClient`):** drive it against a fake `Transport` (not the real mock server) to verify event wiring, sequence-gap detection, and control-point request/response — fast, no network/process involved.
@@ -52,10 +52,42 @@ Design choices worth stating explicitly, since "SDK quality and developer experi
 - Small footprint and minimal dependencies — a real mobile SDK can't drag in a heavy dependency tree; the POC version should reflect that discipline even though bundle size isn't graded directly.
 - No React/UI-framework dependency of any kind — the SDK must be usable from a plain Node script (this is exactly the M3 demo criterion: showing it work with no app UI involved).
 
-## 6. Upgrade path (only if time permits)
+## 6. Upgrade path — superseded by §8
 
-Add a `BleTransport` adapter (Web Bluetooth API in-browser, or `react-native-ble-plx` if/when the app wraps to React Native) implementing the same `Transport` port as `MockTransport` — `WearableClient` and every consumer's code stays unchanged. A production version would likely also ship native (Swift/Kotlin) rather than JS/TS; the POC's JS/TS choice is the lean one, documented as such rather than assumed to be the final answer.
+This section originally read "only if time permits": add a `BleTransport` adapter later, unforced. That's no longer accurate — interviewer feedback (§8) made real BLE transport a required deliverable, not a stretch upgrade. Left here for history; the active plan is §8.
 
-## 7. Out of scope (v1)
+## 7. Out of scope (v1, pre-pivot)
 
-Real BLE transport implementation, multi-device connection management (one `WearableClient` per device, no fleet/multiplexing), background/reconnection-on-app-resume behavior (mobile-OS-specific, not meaningful for a web app), publishing to npm.
+As of Milestone 3: real BLE transport implementation, multi-device connection management (one `WearableClient` per device, no fleet/multiplexing), background/reconnection-on-app-resume behavior (mobile-OS-specific, not meaningful for a web app), publishing to npm. The first item is now explicitly in scope — see §8. The rest still stand.
+
+## 8. Real BLE transport pivot (started 2026-07-29)
+
+**Why:** direct interviewer feedback after the M3 demo: the mocked-WebSocket transport isn't a real Bluetooth implementation, and the SDK specifically — not just the firmware — needs to own the entire BLE logic: GATT discovery, connection lifecycle, every event, reconnection.
+
+**Plan:** add `adapters/BleTransport.js` implementing the exact same `Transport` port `MockTransport.js` already implements (`connect`, `disconnect`, `write`, `onNotification`, `onDisconnect`) — per §2's design, this should be closer to a drop-in than a rewrite, since `WearableClient` and `protocol.js` were already written transport-agnostic. Concretely:
+
+- **Transport:** Web Bluetooth API (`navigator.bluetooth.requestDevice` → GATT server → service/characteristic discovery), Chrome/Edge only — a real documented constraint of the browser API, not a shortcut. Talks to the real ESP32-C6 firmware (`firmware-esp32/`, see `03_...` §9) advertising the same GATT profile the mock transport already speaks.
+- **Connection lifecycle the SDK must now own directly** (previously hidden behind the WebSocket): device selection/pairing prompt, `GATTServer.connect()`, primary service + characteristic discovery by UUID, `startNotifications()` per characteristic, `characteristicvaluechanged` event wiring, `gattserverdisconnected` event (Web Bluetooth's equivalent of the firmware's `BLE_GAP_EVENT_DISCONNECT` — same real-world causes: out of range, interference, device powered off), and reconnect-on-disconnect logic living in the SDK, not the app.
+- **`protocol.js` needs no changes** — it already only knows about bytes in/out, not where they came from; this is the payoff of the 2026-07-24 architecture fix (§2) landing before this pivot, not after.
+- **`WearableClient` needs no changes** either, for the same reason — this is the concrete test of whether the transport-agnostic claim in §2 was real.
+
+**Verification approach:** same honest constraint as the firmware side (`03_...` §9) — Web Bluetooth requires a real Chrome window with a real BLE radio talking to real hardware, so it can't be exercised headlessly in a sandbox. First real test happens once the ESP32-C6 board is flashed.
+
+## 9. React Native BLE transport — built on `react-native-ble-manager`, hardware-verified (2026-07-30 to 2026-07-31)
+
+**Why:** the interviewer confirmed he wants real BLE with full control over the connection — pairing, background behavior, connection parameters — none of which Web Bluetooth can expose to a web page (§8 already documents that constraint honestly). This adds a *third* independent `Transport` implementation (mock, Web Bluetooth, native), not a replacement for §8's — `BleTransport.js` stays the right choice for anyone testing from a browser, which is still how Agnivo verifies real hardware from this machine.
+
+**`adapters/BleTransportNative.js`** implements the exact same `Transport` port as the other two, over `react-native-ble-manager`:
+- **Scan-and-match, not filtered scan:** the adapter's `scan()` call broadly discovers peripherals via `onDiscoverPeripheral`, then checks each result's `.name` itself, stopping the scan on a match — same approach as the Web Bluetooth adapter has to take manually, since neither library's scan primitive filters by exact advertised name on its own.
+- **Plain `number[]` arrays, not base64:** unlike `react-native-ble-plx` (this adapter's first library, replaced — see below), `react-native-ble-manager` exchanges characteristic values as plain byte arrays across the bridge, so no base64 codec is needed at all — one less thing to test or get wrong.
+- **`bleUuids.js` shared** with `BleTransport.js`, expressed as full 128-bit UUID strings (native BLE stacks only ever compare full strings, unlike Web Bluetooth which also accepts 16-bit aliases).
+- **Same `[characteristic-id][payload]` frame synthesis** as `BleTransport.js`, for the same reason — keeps `protocol.js`'s `decode()` untouched across all three transports.
+- **A one-time device-status read after subscribing**, not just a notification subscription: firmware-esp32's GATT server fires its device-status "STREAMING" notification exactly once, synchronously on BLE connect — before any central has had a chance to enable that characteristic's notifications, so the very first (and, for a normal session, only) status transition is reliably dropped by the BLE stack. `connect()` does one `BleManager.read()` of that characteristic right after `startNotification()`, decoding the result through the same `decode()` path a live notification would use. This required a matching firmware fix — see `03_Technical_PRD_Firmware_Simulator.md`'s GATT server notes: the characteristic was declared NOTIFY-only, so the read was rejected outright ("Reading is not permitted") until `BLE_GATT_CHR_F_READ` was added to its flags.
+
+**`sdk/src/index.js`'s shared barrel never exports this adapter** — `react-native-ble-manager` is a native module with no meaning outside a real RN runtime, and `companion-app` (the plain web app) also depends on this SDK; ESM imports resolve statically, so an unused export would still force the web app's Vite build to resolve it. Reached instead via a dedicated `package.json` subpath export (`./src/adapters/BleTransportNative.js`), imported only from `companion-app-native`'s own composition root.
+
+**Library swap, 2026-07-31 — `react-native-ble-plx` replaced with `react-native-ble-manager`:** the original implementation (built 2026-07-30, documented in earlier drafts of this section) connected successfully in isolation but its event-based notifications never arrived on a real device: `react-native-ble-plx` has no `codegenConfig` at all, relying entirely on a legacy `RCTEventEmitter`/`hasListeners` pattern for every event it emits (state changes, scan results, and by extension all characteristic notifications) — confirmed structurally incompatible with this app's React Native 0.86 Bridgeless architecture (the default, with no opt-out on iOS), via live testing on a real iPhone across multiple distinct event types and several workarounds (bridge warm-up delays, promise-based state polling, scan retry loops), none of which recovered event delivery. Promise-based calls worked fine throughout — only events were silently dropped. `react-native-ble-manager` declares a genuine `codegenConfig` (`BleManagerSpec`, a real TurboModule spec) and, once linked, both scan-result and characteristic-value events were confirmed delivered live and continuously on the same physical device — the actual fix, not a workaround.
+
+**Verified against real hardware, not just mocked** (`sdk/test/bleTransportNative.test.js`, 34 tests total across the SDK, mocking `react-native-ble-manager`'s API surface since the real library needs an actual native bridge no test environment here has): scan-match-connect-subscribe wiring, the device-status read fallback, notification decoding through the same frame shape `protocol.js` expects (filtered correctly by peripheral ID), Control Point write framing, disconnect cleanup. Beyond unit tests, the full chain was run live end to end on 2026-07-31: a real ESP32-C6 (flashed with the GATT read-flag fix) to a physical iPhone running `companion-app-native`, showing a live-updating heart rate, incrementing step count, and a connection status pill that correctly reaches "Connected" — the first real confirmation that both real-BLE `Transport` adapters this SDK ships (Web Bluetooth and native) are backed by an actually-working GATT protocol end to end, not just a spec on paper.
+
+**A real build-tooling snag from the original `react-native-ble-plx` version, moot after the swap:** that library shipped raw ESM with no compiled CJS build, needing an explicit Jest `transformIgnorePatterns` entry to transform. `react-native-ble-manager` ships compiled CJS (`dist/cjs/index.js`), so `companion-app-native/jest.config.js` needs no equivalent entry.

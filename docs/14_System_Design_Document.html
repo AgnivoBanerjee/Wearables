@@ -815,15 +815,15 @@ def ingest(request: IngestRequest) -&gt; IngestResponse:                # Pydant
 
     <section id="s10" class="wide">
       <h2 class="section-title"><span class="num">10</span>Known limitations, out of scope, and where to look next</h2>
+      <p style="max-width:var(--measure);"><strong>Updated 2026-07-31:</strong> the two biggest items this section used to list — real BLE and a native companion app — are no longer out of scope. A real-hardware pivot (branch <code>ble-hardware-port</code>) shipped a genuine ESP32-C6 + NimBLE GATT server (<code>firmware-esp32/</code>) and a React Native app (<code>companion-app-native/</code>, over <code>react-native-ble-manager</code>), verified live end to end: real Bluetooth, a physical phone, live-streaming heart rate and step count. The web app (<code>companion-app/</code>) still uses a mocked transport by default and stays that way — it's the fast-iteration path, not replaced. See <code>docs/12_Technical_PRD_SDK.md</code> §9, <code>docs/03_Technical_PRD_Firmware_Simulator.md</code> §9, and the README's "Real-hardware demo" section.</p>
       <p style="max-width:var(--measure);"><strong>Explicitly out of scope for this POC:</strong></p>
       <ul style="max-width:var(--measure);">
-        <li>Real BLE radio (the transport is always mocked; Safari on iOS has no Web Bluetooth support at all, so a real BLE transport could never be reached from this web app regardless — a native/React Native wrapper would be required)</li>
         <li>Sleep, SpO2</li>
         <li>Analytics, trends, alerts (M4 — Flex)</li>
         <li>Multi-user, admin/fleet view (M5 — Flex)</li>
-        <li>Real OTA/DFU (Control Point stub only)</li>
+        <li>Real OTA/DFU (Control Point stub only, both in the firmware simulator and the real ESP32 firmware)</li>
         <li>Connection-parameter negotiation beyond illustrative defaults</li>
-        <li>A native or React Native companion app</li>
+        <li>Real BLE for the <em>web</em> app specifically — Safari on iOS has no Web Bluetooth support at all, so real BLE from a browser could never reach an iPhone regardless; <code>companion-app-native</code> is the real-BLE path</li>
       </ul>
       <p style="max-width:var(--measure);"><strong>Map of the rest of the docs</strong>, if a claim above needs more depth:</p>
       <div class="table-wrap"><table>
@@ -840,7 +840,7 @@ def ingest(request: IngestRequest) -&gt; IngestResponse:                # Pydant
           <tr><td><code>00_Journey_Log.md</code></td><td>The complete, unedited history of every decision, setback, and fix, in the order it actually happened</td></tr>
         </tbody>
       </table></div>
-      <p style="max-width:var(--measure);"><strong>To run it:</strong> <code>./scripts/run_demo.sh</code> (all three services together), or see <code>docs/13_Milestone_3_Explained.html</code> §7 for the manual per-terminal version and the SDK's standalone demo command.</p>
+      <p style="max-width:var(--measure);"><strong>To run it:</strong> <code>./scripts/run_demo.sh</code> (mocked demo, all three services together), or see <code>docs/13_Milestone_3_Explained.html</code> §7 for the manual per-terminal version and the SDK's standalone demo command. For the real-hardware demo (ESP32-C6 + a physical phone over real Bluetooth), see the README's "Real-hardware demo" section.</p>
     </section>
 
     <footer class="doc-footer">
