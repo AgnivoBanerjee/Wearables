@@ -65,9 +65,14 @@ export function createNativeDeviceConnection() {
         onStatusChange('disconnected')
       })
 
-    return function disconnect() {
-      cancelled = true
-      client.disconnect()
+    return {
+      disconnect() {
+        cancelled = true
+        client.disconnect()
+      },
+      sendControl(name, params) {
+        return client.sendControl(name, params)
+      },
     }
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef } from 'react'
+import { useCallback, useEffect, useReducer, useRef } from 'react'
 import { initialLiveViewState, liveViewReducer } from '../domain/liveViewState'
 import { createReadingBatcher } from '../domain/readingBatcher'
 
@@ -26,7 +26,7 @@ const FLUSH_INTERVAL_MS = 5000
  */
 export function useLiveView(shouldConnect, { deviceId, deviceConnection, backendClient }) {
   const [state, dispatch] = useReducer(liveViewReducer, initialLiveViewState)
-  const disconnectRef = useRef(null)
+  const connectionRef = useRef(null)
 
   useEffect(() => {
     if (!shouldConnect) return undefined
@@ -63,7 +63,7 @@ export function useLiveView(shouldConnect, { deviceId, deviceConnection, backend
       }
     }, FLUSH_INTERVAL_MS)
 
-    disconnectRef.current = deviceConnection(deviceId, {
+    connectionRef.current = deviceConnection(deviceId, {
       onReading: (reading) => {
         dispatch({ type: 'reading-received', reading })
         batcher.push(reading)
@@ -74,9 +74,21 @@ export function useLiveView(shouldConnect, { deviceId, deviceConnection, backend
     return () => {
       cancelled = true
       clearInterval(flushTimer)
-      disconnectRef.current?.()
+      connectionRef.current?.disconnect()
+      connectionRef.current = null
     }
   }, [shouldConnect, deviceId, deviceConnection, backendClient])
 
-  return state
+  // A stable function identity regardless of connection state -- callers
+  // (e.g. LiveScreen's activity-mode buttons) can hold onto this across
+  // renders rather than needing to re-read it from viewState each time.
+  // Rejects if called before connect() has run or after disconnect,
+  // rather than silently no-op'ing, so a caller can show a real error
+  // instead of a button that quietly does nothing.
+  const sendControl = useCallback((name, params) => {
+    if (!connectionRef.current) return Promise.reject(new Error('not connected'))
+    return connectionRef.current.sendControl(name, params)
+  }, [])
+
+  return { ...state, sendControl }
 }

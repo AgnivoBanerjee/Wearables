@@ -40,8 +40,13 @@ export function createWearableDeviceConnection({ simulatorUrl }) {
     onStatusChange('connecting')
     client.connect(deviceId).catch(() => onStatusChange('disconnected'))
 
-    return function disconnect() {
-      client.disconnect()
+    return {
+      disconnect() {
+        client.disconnect()
+      },
+      sendControl(name, params) {
+        return client.sendControl(name, params)
+      },
     }
   }
 }

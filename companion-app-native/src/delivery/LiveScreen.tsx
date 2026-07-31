@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native'
+import { ActivityControls } from './ActivityControls'
 import { BatteryIndicator } from './BatteryIndicator'
 import { ConnectionStatusBadge } from './ConnectionStatusBadge'
 import { FootstepsIcon, HeartIcon } from './icons'
@@ -12,6 +13,7 @@ type ViewState = {
   todaySteps: number
   batteryPercent: number | null
   connectionStatus: string
+  sendControl: (name: string, params?: object) => Promise<void>
 }
 
 /**
@@ -25,7 +27,7 @@ type ViewState = {
  */
 export function LiveScreen({ viewState, deviceName }: { viewState: ViewState; deviceName: string }) {
   const theme = useTheme()
-  const { currentHr, todaySteps, batteryPercent, connectionStatus } = viewState
+  const { currentHr, todaySteps, batteryPercent, connectionStatus, sendControl } = viewState
   const hrHistory = useRecentValues(currentHr)
   const beatSeconds = currentHr ? Math.max(0.5, (60 / currentHr) * 1.6) : 1.4
 
@@ -92,6 +94,8 @@ export function LiveScreen({ viewState, deviceName }: { viewState: ViewState; de
         <Text style={[styles.statValue, { color: theme.textH }]}>{todaySteps.toLocaleString()}</Text>
         <Text style={[styles.statLabel, { color: theme.textDim }]}>steps today</Text>
       </View>
+
+      <ActivityControls sendControl={sendControl} disabled={connectionStatus !== 'connected'} />
     </View>
   )
 }

@@ -20,7 +20,6 @@ import { StatusBar, StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { createBackendClient } from './src/adapters/backendClient'
 import { createNativeDeviceConnection } from './src/adapters/nativeDeviceConnection'
-import { DebugOverlay } from './src/delivery/DebugOverlay'
 import { LiveScreen } from './src/delivery/LiveScreen'
 import { Onboarding } from './src/delivery/Onboarding'
 import { SplashScreen } from './src/delivery/SplashScreen'
@@ -108,7 +107,13 @@ function App() {
         ) : (
           <LiveScreen viewState={viewState} deviceName={config.deviceName} />
         )}
-        <DebugOverlay />
+        {/* DebugOverlay intentionally not rendered for the demo — it's
+            proved genuinely valuable multiple times this session (a
+            silently-dropped BLE event, a native crash, two firmware GATT
+            issues, a missing Hermes global), so debugLog.js/
+            DebugOverlay.tsx stay in the tree rather than being deleted;
+            re-add <DebugOverlay /> here if live diagnostics are needed
+            again. */}
       </View>
     </SafeAreaProvider>
   )

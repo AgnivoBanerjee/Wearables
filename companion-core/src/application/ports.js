@@ -13,8 +13,20 @@
  * URL — a real DeviceConnection connects by *what*, not *where*; the URL
  * a WebSocket-based adapter happens to need is that adapter's own config,
  * injected at construction, not part of this call) and starts delivering
- * readings/status via callbacks; returns a disconnect function.
- * @typedef {(deviceId: string, callbacks: {onReading: (reading: object) => void, onStatusChange: (status: string) => void}) => (() => void)} DeviceConnection
+ * readings/status via callbacks.
+ *
+ * Returns `{disconnect, sendControl}` rather than a bare disconnect
+ * function — added so a delivery layer can send a real Control Point
+ * command (e.g. activity-mode buttons on companion-app-native's
+ * LiveScreen) through the same connection already open, instead of
+ * needing a second independent connection just to send one command. Every
+ * concrete adapter must implement both, even if a given delivery layer
+ * doesn't call sendControl yet (companion-app's web LiveScreen doesn't,
+ * at time of writing) — the port is one honest, complete contract.
+ * @typedef {(deviceId: string, callbacks: {onReading: (reading: object) => void, onStatusChange: (status: string) => void}) => {
+ *   disconnect: () => void,
+ *   sendControl: (name: string, params?: object) => Promise<void>,
+ * }} DeviceConnection
  */
 
 /**
