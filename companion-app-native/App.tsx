@@ -110,11 +110,11 @@ function App() {
         {/* DebugOverlay intentionally not rendered for the demo — it's
             proved genuinely valuable multiple times this session (a
             silently-dropped BLE event, a native crash, two firmware GATT
-            issues, a missing Hermes global, and confirming the
-            ble_peripheral_sdk refactor's reconnect path), so
-            debugLog.js/DebugOverlay.tsx stay in the tree rather than
-            being deleted; re-add <DebugOverlay /> here if live
-            diagnostics are needed again. */}
+            issues, a missing Hermes global, the ble_peripheral_sdk
+            refactor's reconnect path, and confirming the protobuf
+            Control Point migration), so debugLog.js/DebugOverlay.tsx
+            stay in the tree rather than being deleted; re-add
+            <DebugOverlay /> here if live diagnostics are needed again. */}
       </View>
     </SafeAreaProvider>
   )

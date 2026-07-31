@@ -1,0 +1,27 @@
+# nanopb generation options for control.proto — nanopb has no runtime heap
+# allocator by design (embedded-friendly), so every variable-length field
+# needs an explicit max_size to become a fixed-size buffer in the
+# generated C struct.
+#
+# ControlResponse.message: 11 (10 real chars + null terminator), not the
+# old hand-rolled codec's 16. Two constraints fight over this number, and
+# satisfying both is what actually decided it, not either alone:
+#   1. The 20-byte un-negotiated BLE MTU ceiling (docs/03 §4.2): protobuf's
+#      own per-field tag/length overhead (opcode-as-varint(2) + success-
+#      as-varint(2) + message-as-tag+len(2)) leaves only ~14 bytes for
+#      the message field's own content — verified against nanopb's own
+#      computed wearable_control_ControlResponse_size after regenerating,
+#      not hand-derived (10 real chars -> exactly 20 bytes total).
+#   2. GCC's -Wformat-truncation, which must be able to PROVE any
+#      snprintf into this buffer can't truncate. sampling.c's one
+#      variable-width response (a uint16_t reading count) has to be
+#      proven safe against the type's full worst case (65535, 5 digits),
+#      not the buffer's actual runtime bound (READING_BUFFER_CAPACITY=500,
+#      3 digits) -- the compiler has no way to know that bound holds.
+# These two pull in opposite directions on the same knob: (1) wants this
+# number small, (2) wants it large enough for "<label>65535\0". The fix
+# was shrinking the *label* ("sync=%u", 5 chars, not "flushed=%u", 10)
+# rather than the buffer -- 5 + 5 digits + null = 11 fits both
+# constraints with nothing left over.
+wearable.control.OtaStub.version max_size:12
+wearable.control.ControlResponse.message max_size:11

@@ -25,11 +25,16 @@ typedef enum {
     ACTIVITY_MODE_SLEEP = 2,
 } activity_mode_t;
 
-/* Kept deliberately short: opcode(1) + result(1) + length-prefix(1) +
- * message must still fit the 20-byte usable MTU when framed as a Control
- * Point notification (adapters/ble_gatt_profile.c) — same constraint
- * domain/control.py's ControlResult.message is held to in the simulator. */
-#define CONTROL_RESULT_MESSAGE_MAX 16
+/* Kept deliberately short: the full ControlResponse (opcode + success +
+ * this message, protobuf-encoded — proto/control.proto,
+ * adapters/control.pb.h) must still fit the 20-byte usable MTU. 11
+ * (10 real chars + null terminator), not the old hand-rolled codec's 16
+ * — protobuf's own per-field tag/length overhead eats into the same
+ * 20-byte budget, and this is the largest size that still lets nanopb's
+ * own computed wearable_control_ControlResponse_size land at exactly 20.
+ * See proto/control.options' comment for the full byte math, including
+ * why sampling.c's response strings had to get terser to fit. */
+#define CONTROL_RESULT_MESSAGE_MAX 11
 
 typedef struct {
     bool success;

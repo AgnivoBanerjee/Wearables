@@ -18,9 +18,23 @@
  * it doesn't trust a device wall-clock it can't verify). That stamping
  * happens in application/WearableClient.js at the point a decoded
  * reading is about to be emitted, not during wire translation.
+ *
+ * Control Point specifically (encode/decode below) is protobuf, not the
+ * hand-packed layout Heart Rate/Battery/Step Count/Device Status still
+ * use — proto/control.proto is the shared schema, compiled here via
+ * protobufjs (control.pb.js, generated — see that file's own header for
+ * the regen command) and independently via nanopb on the firmware side
+ * (firmware-esp32/main/adapters/ble_gatt_profile.c). See
+ * proto/control.proto's header comment for why only this one
+ * characteristic moved, and docs/15_BLE_SDK_Deep_Dive.html for the full
+ * writeup, including the real MTU-budget tradeoff protobuf's per-field
+ * tag overhead forced on both sides.
  */
 import { heartRateReading, batteryLevelReading, stepCountReading, statusChangeReading } from '../domain/models.js'
 import { PayloadTooLargeError, ProtocolDecodeError } from '../errors.js'
+import { wearable } from './control.pb.js'
+
+const { ControlCommand, ControlResponse } = wearable.control
 
 export const CHARACTERISTIC_HEART_RATE = 0x01
 export const CHARACTERISTIC_BATTERY_LEVEL = 0x02
@@ -53,12 +67,7 @@ export const OPCODE_SET_ACTIVITY_MODE = 0x04
 // of the same spec, not shared code).
 const ACTIVITY_MODE_CODES = { rest: 0, workout: 1, sleep: 2 }
 
-const RESULT_OK = 0x00
-
 const CHARACTERISTIC_ID_SIZE = 1
-const OPCODE_SIZE = 1
-const FLOAT_SIZE = 4 // sizeof a packed <f, matches gatt_codec.py's struct.calcsize("<f")
-const LENGTH_PREFIX_SIZE = 1
 
 function decodeHeartRate(view) {
   // payload: flags(u8, ignored — always 0 in v1) + value(u8) + seq(u16 LE)
@@ -85,63 +94,29 @@ function decodeDeviceStatus(view) {
   return statusChangeReading(status, view.getUint16(1, true))
 }
 
-// Real bug caught live: `new TextDecoder('utf-8').decode(...)` works fine
-// in a browser (companion-app) and under Node (this file's own vitest
-// suite), but Hermes — React Native's JS engine — has no built-in
-// TextDecoder at all, so this threw `Property 'TextDecoder' doesn't
-// exist` the moment a real Control Point response notification (the only
-// caller) reached it on a physical device, silently dropping every
-// response and leaving WearableClient's sendControl() to time out even
-// though the command itself had already taken effect on the real
-// hardware. A small hand-rolled decoder avoids pulling in a polyfill
-// package (`text-encoding` et al.) for a handful of short diagnostic
-// strings, matching this project's existing base64-codec precedent
-// (BleTransportNative.js) of hand-rolling rather than adding a dependency
-// for something this small. Full multi-byte UTF-8, not an ASCII-only
-// shortcut, even though every real message this protocol actually sends
-// (gatt_codec.py's `.encode("utf-8")` counterpart) happens to be ASCII —
-// matching the wire format's actual documented contract, not just what's
-// convenient for today's messages.
-function decodeUtf8(bytes) {
-  let result = ''
-  let i = 0
-  while (i < bytes.length) {
-    const byte1 = bytes[i++]
-    if (byte1 < 0x80) {
-      result += String.fromCharCode(byte1)
-    } else if ((byte1 & 0xe0) === 0xc0 && i < bytes.length) {
-      const byte2 = bytes[i++]
-      result += String.fromCharCode(((byte1 & 0x1f) << 6) | (byte2 & 0x3f))
-    } else if ((byte1 & 0xf0) === 0xe0 && i + 1 < bytes.length) {
-      const byte2 = bytes[i++]
-      const byte3 = bytes[i++]
-      result += String.fromCharCode(((byte1 & 0x0f) << 12) | ((byte2 & 0x3f) << 6) | (byte3 & 0x3f))
-    } else if ((byte1 & 0xf8) === 0xf0 && i + 2 < bytes.length) {
-      const byte2 = bytes[i++]
-      const byte3 = bytes[i++]
-      const byte4 = bytes[i++]
-      const codepoint =
-        ((byte1 & 0x07) << 18) | ((byte2 & 0x3f) << 12) | ((byte3 & 0x3f) << 6) | (byte4 & 0x3f)
-      result += String.fromCodePoint(codepoint)
-    } else {
-      result += '�' // invalid/truncated sequence
-    }
+// Protobuf-decodes a ControlResponse (proto/control.proto) — replaces
+// the old hand-rolled [opcode][result_code][msg_len][msg_bytes] parse
+// and its hand-rolled UTF-8 decoder (Hermes has no built-in TextDecoder,
+// a real bug caught live before this migration — see docs/15's §11).
+// protobufjs implements its own UTF-8 decode internally (util/utf8.js)
+// rather than relying on the global TextDecoder for short strings — but
+// it still *constructs* one unconditionally at module load for its
+// long-string fast path, which is why companion-app-native/index.js
+// carries a small TextDecoder polyfill: without it, merely importing
+// this file would throw on Hermes, not just decoding a response.
+function decodeControlResponse(bytes) {
+  let resp
+  try {
+    resp = ControlResponse.decode(bytes)
+  } catch (err) {
+    throw new ProtocolDecodeError(`malformed control response: ${err.message}`)
   }
-  return result
-}
-
-function decodeControlResponse(view, payloadLength) {
-  // payload: opcode(u8) + result_code(u8) + msg_len(u8) + msg_bytes...
-  const opcode = view.getUint8(0)
-  const success = view.getUint8(1) === RESULT_OK
-  const msgLen = view.getUint8(2)
-  const headerSize = OPCODE_SIZE + 1 + LENGTH_PREFIX_SIZE
-  if (payloadLength < headerSize + msgLen) {
-    throw new ProtocolDecodeError('control response message truncated')
+  return {
+    type: 'controlResponse',
+    opcode: resp.opcode,
+    success: resp.success,
+    message: resp.message ?? '',
   }
-  const msgBytes = new Uint8Array(view.buffer, view.byteOffset + headerSize, msgLen)
-  const message = decodeUtf8(msgBytes)
-  return { type: 'controlResponse', opcode, success, message }
 }
 
 const MIN_PAYLOAD_LENGTH = {
@@ -149,7 +124,11 @@ const MIN_PAYLOAD_LENGTH = {
   [CHARACTERISTIC_BATTERY_LEVEL]: 3,
   [CHARACTERISTIC_STEP_COUNT]: 8,
   [CHARACTERISTIC_DEVICE_STATUS]: 3,
-  [CHARACTERISTIC_CONTROL_POINT]: 3,
+  // 0, not a fixed byte count: Control Point is protobuf now, a
+  // self-describing variable-length format — ControlResponse.decode()
+  // itself is the real validator (throws on truncated/malformed wire
+  // bytes), not a hand-counted minimum this map can express correctly.
+  [CHARACTERISTIC_CONTROL_POINT]: 0,
 }
 
 /**
@@ -173,6 +152,15 @@ export function decode(frame) {
     )
   }
 
+  // Control Point is protobuf (self-describing bytes, no DataView offset
+  // math needed); everything else is still the hand-packed layout a
+  // DataView suits.
+  if (characteristicId === CHARACTERISTIC_CONTROL_POINT) {
+    return decodeControlResponse(
+      new Uint8Array(frame.buffer, frame.byteOffset + CHARACTERISTIC_ID_SIZE, payloadLength),
+    )
+  }
+
   const view = new DataView(frame.buffer, frame.byteOffset + CHARACTERISTIC_ID_SIZE, payloadLength)
   switch (characteristicId) {
     case CHARACTERISTIC_HEART_RATE:
@@ -183,8 +171,6 @@ export function decode(frame) {
       return decodeStepCount(view)
     case CHARACTERISTIC_DEVICE_STATUS:
       return decodeDeviceStatus(view)
-    case CHARACTERISTIC_CONTROL_POINT:
-      return decodeControlResponse(view, payloadLength)
     default:
       // Unreachable: minLength lookup above already validated the ID.
       throw new ProtocolDecodeError(`unknown characteristic id: ${characteristicId}`)
@@ -202,33 +188,30 @@ function frame(characteristicId, payload) {
 }
 
 /**
- * Encodes a Control Point write: [opcode][opcode-specific params...],
- * framed with the characteristic ID — the inverse of what
- * gatt_codec.decode_control_write expects on the firmware side.
+ * Encodes a Control Point write as a protobuf ControlCommand
+ * (proto/control.proto), framed with the characteristic ID — the
+ * inverse of what ble_gatt_profile.c's write_control_point expects on
+ * the firmware side. Each function below sets exactly one oneof field;
+ * the oneof's field number is this project's "opcode" by construction
+ * (see control.proto's own header comment), so there's no separate
+ * generic "encodeControlWrite(opcode, params)" helper anymore the way
+ * the hand-rolled codec had one — each command's shape is now real
+ * protobuf structure, not a raw byte offset convention only this file
+ * and the firmware needed to agree on by hand.
  */
-export function encodeControlWrite(opcode, params = new Uint8Array(0)) {
-  const payload = new Uint8Array(OPCODE_SIZE + params.length)
-  payload[0] = opcode
-  payload.set(params, OPCODE_SIZE)
+export function encodeSetPlaybackSpeed(multiplier) {
+  const payload = ControlCommand.encode({ setPlaybackSpeed: { multiplier } }).finish()
   return frame(CHARACTERISTIC_CONTROL_POINT, payload)
 }
 
-export function encodeSetPlaybackSpeed(multiplier) {
-  const params = new Uint8Array(FLOAT_SIZE)
-  new DataView(params.buffer).setFloat32(0, multiplier, true)
-  return encodeControlWrite(OPCODE_SET_PLAYBACK_SPEED, params)
-}
-
 export function encodeRequestSync() {
-  return encodeControlWrite(OPCODE_REQUEST_SYNC)
+  const payload = ControlCommand.encode({ requestSync: {} }).finish()
+  return frame(CHARACTERISTIC_CONTROL_POINT, payload)
 }
 
 export function encodeOtaStub(version) {
-  const versionBytes = new TextEncoder().encode(version)
-  const params = new Uint8Array(LENGTH_PREFIX_SIZE + versionBytes.length)
-  params[0] = versionBytes.length
-  params.set(versionBytes, LENGTH_PREFIX_SIZE)
-  return encodeControlWrite(OPCODE_OTA_STUB, params)
+  const payload = ControlCommand.encode({ otaStub: { version } }).finish()
+  return frame(CHARACTERISTIC_CONTROL_POINT, payload)
 }
 
 export function encodeSetActivityMode(mode) {
@@ -236,5 +219,6 @@ export function encodeSetActivityMode(mode) {
   if (code === undefined) {
     throw new RangeError(`unknown activity mode: ${mode}`)
   }
-  return encodeControlWrite(OPCODE_SET_ACTIVITY_MODE, new Uint8Array([code]))
+  const payload = ControlCommand.encode({ setActivityMode: { mode: code } }).finish()
+  return frame(CHARACTERISTIC_CONTROL_POINT, payload)
 }

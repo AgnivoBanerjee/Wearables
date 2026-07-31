@@ -13,9 +13,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "protobufjs": "^8.7.1",
     "react-native-ble-manager": "^12.5.1"
   },
   "devDependencies": {
+    "protobufjs-cli": "^2.6.1",
     "vitest": "^4.1.10"
   }
 }

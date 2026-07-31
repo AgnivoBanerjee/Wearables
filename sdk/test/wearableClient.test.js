@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { WearableClient } from '../src/application/WearableClient.js'
 import { CHARACTERISTIC_CONTROL_POINT, CHARACTERISTIC_HEART_RATE, OPCODE_SET_PLAYBACK_SPEED, decode } from '../src/adapters/protocol.js'
+import { wearable } from '../src/adapters/control.pb.js'
 import { TimeoutError } from '../src/errors.js'
+
+const { ControlResponse } = wearable.control
 
 /** A fake Transport (../src/application/ports.js) — no real socket, so
  * WearableClient's orchestration can be tested in isolation. Per the port
@@ -53,9 +56,12 @@ function heartRateFrame(bpm, seq) {
   return new Uint8Array([CHARACTERISTIC_HEART_RATE, 0, bpm, seq & 0xff, (seq >> 8) & 0xff])
 }
 
+// Protobuf-encoded (proto/control.proto), not the old hand-rolled
+// [opcode][result][msg_len][msg_bytes] layout — mirrors what a real
+// device (nanopb) independently encodes on the wire.
 function controlResponseFrame(opcode, success, message) {
-  const messageBytes = Array.from(new TextEncoder().encode(message))
-  return new Uint8Array([CHARACTERISTIC_CONTROL_POINT, opcode, success ? 0 : 1, messageBytes.length, ...messageBytes])
+  const payload = ControlResponse.encode({ opcode, success, message }).finish()
+  return new Uint8Array([CHARACTERISTIC_CONTROL_POINT, ...payload])
 }
 
 describe('WearableClient', () => {

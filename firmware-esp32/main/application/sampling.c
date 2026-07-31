@@ -223,9 +223,19 @@ control_result_t sampling_handle_control_write(control_opcode_t opcode, const ui
         if (state_machine.status == CONN_STATUS_STREAMING && count > 0) {
             uint16_t flushed = reading_buffer_drain(&buffer, drain_visit, NULL);
             ESP_LOGI(TAG, "request_sync flushed %u buffered readings", flushed);
-            snprintf(result.message, CONTROL_RESULT_MESSAGE_MAX, "flushed=%u", flushed);
+            /* "sync=%u", not "flushed=%u" -- CONTROL_RESULT_MESSAGE_MAX
+             * tightened to 11 by the protobuf migration (domain/control.h),
+             * and GCC's -Wformat-truncation must be able to prove this
+             * snprintf can't truncate against a uint16_t's full worst
+             * case (65535, 5 digits), not this buffer's actual runtime
+             * bound (READING_BUFFER_CAPACITY=500, 3 digits) -- the
+             * compiler has no way to know that bound holds. "sync=" (5
+             * chars) + 5 digits + null = 11 fits exactly; "flushed="
+             * (8 chars) didn't. See proto/control.options for the full
+             * byte-budget writeup. */
+            snprintf(result.message, CONTROL_RESULT_MESSAGE_MAX, "sync=%u", flushed);
         } else {
-            snprintf(result.message, CONTROL_RESULT_MESSAGE_MAX, "nothing to sync");
+            snprintf(result.message, CONTROL_RESULT_MESSAGE_MAX, "no backlog");
         }
         break;
     }

@@ -1,10 +1,9 @@
 import asyncio
-import struct
 
 import pytest
 import websockets
 
-from adapters import gatt_codec
+from adapters import control_pb2, gatt_codec
 from adapters.clock import CompressedClock
 from adapters.mock_ble_sink import MockBleReadingsSink
 from application.sampling import SamplingUseCase
@@ -60,9 +59,10 @@ async def test_control_point_set_playback_speed_round_trip():
         async with websockets.connect("ws://localhost:8791") as client:
             await asyncio.sleep(0.05)
 
-            write = gatt_codec.encode_control_write(
-                gatt_codec.OPCODE_SET_PLAYBACK_SPEED, struct.pack("<f", 60.0)
-            )
+            # Protobuf-encoded (proto/control.proto), not the old hand-rolled
+            # [opcode][float] layout — mirrors what a real central (the SDK)
+            # sends over real BLE.
+            write = gatt_codec.encode_control_write(gatt_codec.OPCODE_SET_PLAYBACK_SPEED, multiplier=60.0)
             await client.send(write)
 
             # The connect-triggered DeviceStatus notification may arrive
@@ -75,12 +75,12 @@ async def test_control_point_set_playback_speed_round_trip():
                     response = frame
                     break
             assert response is not None, "no Control Point response received"
-            opcode, result_code, length = response[1], response[2], response[3]
-            message = response[4 : 4 + length].decode("utf-8")
+            resp = control_pb2.ControlResponse()
+            resp.ParseFromString(response[1:])
 
-            assert opcode == gatt_codec.OPCODE_SET_PLAYBACK_SPEED
-            assert result_code == gatt_codec.RESULT_OK
-            assert "60" in message
+            assert resp.opcode == gatt_codec.OPCODE_SET_PLAYBACK_SPEED
+            assert resp.success is True
+            assert "60" in resp.message
             assert use_case._clock._speed == 60.0
     finally:
         server.close()

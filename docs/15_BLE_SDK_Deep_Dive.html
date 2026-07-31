@@ -1,0 +1,949 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>BLE SDK Deep Dive — Smart Wearables Platform</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%A1%3C/text%3E%3C/svg%3E" />
+<style>
+  :root{
+    --paper:#F2F5F6; --ink:#101820; --muted:#57666D; --line:#D2DADD; --panel:#FFFFFF; --panel-2:#EAEEF0;
+    --domain:#0F7B8A; --domain-bg:#E3F3F4; --domain-ink:#0B4A52;
+    --application:#B4483F; --application-bg:#F7E7E5; --application-ink:#7A2F29;
+    --adapters:#96721E; --adapters-bg:#F3EAD4; --adapters-ink:#5E4713;
+    --delivery:#4A5C78; --delivery-bg:#E6EAF0; --delivery-ink:#2E3A4D;
+    --serif: "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    --sans: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono: ui-monospace,"SF Mono","Cascadia Code","Roboto Mono",Consolas,monospace;
+    --measure: 46rem;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --paper:#0D1317; --ink:#E7ECEE; --muted:#96A5AC; --line:#25323A; --panel:#131B20; --panel-2:#182029;
+      --domain:#3FBAC7; --domain-bg:#123338; --domain-ink:#BFEFF3;
+      --application:#E2897D; --application-bg:#3A211D; --application-ink:#F4CFC7;
+      --adapters:#D3A752; --adapters-bg:#332A16; --adapters-ink:#EFD8A0;
+      --delivery:#8FA6C4; --delivery-bg:#1E2733; --delivery-ink:#CBD8E8;
+    }
+  }
+  :root[data-theme="dark"]{
+    --paper:#0D1317; --ink:#E7ECEE; --muted:#96A5AC; --line:#25323A; --panel:#131B20; --panel-2:#182029;
+    --domain:#3FBAC7; --domain-bg:#123338; --domain-ink:#BFEFF3;
+    --application:#E2897D; --application-bg:#3A211D; --application-ink:#F4CFC7;
+    --adapters:#D3A752; --adapters-bg:#332A16; --adapters-ink:#EFD8A0;
+    --delivery:#8FA6C4; --delivery-bg:#1E2733; --delivery-ink:#CBD8E8;
+  }
+  :root[data-theme="light"]{
+    --paper:#F2F5F6; --ink:#101820; --muted:#57666D; --line:#D2DADD; --panel:#FFFFFF; --panel-2:#EAEEF0;
+    --domain:#0F7B8A; --domain-bg:#E3F3F4; --domain-ink:#0B4A52;
+    --application:#B4483F; --application-bg:#F7E7E5; --application-ink:#7A2F29;
+    --adapters:#96721E; --adapters-bg:#F3EAD4; --adapters-ink:#5E4713;
+    --delivery:#4A5C78; --delivery-bg:#E6EAF0; --delivery-ink:#2E3A4D;
+  }
+
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  @media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto;} *{transition:none !important; animation:none !important;} }
+
+  body{
+    margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans);
+    font-size:16.5px; line-height:1.65; -webkit-font-smoothing:antialiased;
+  }
+
+  a{ color:var(--domain); text-decoration-thickness:1px; text-underline-offset:2px; }
+  a:focus-visible, button:focus-visible, summary:focus-visible{ outline:2px solid var(--domain); outline-offset:2px; border-radius:2px; }
+
+  code{ font-family:var(--mono); font-size:0.88em; background:var(--panel-2); padding:0.1em 0.35em; border-radius:4px; }
+
+  header.topbar{
+    position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:1rem;
+    padding:0.85rem 1.25rem; background:color-mix(in srgb, var(--paper) 88%, transparent);
+    backdrop-filter:blur(8px); border-bottom:1px solid var(--line);
+  }
+  header.topbar .kicker{ font-family:var(--mono); font-size:0.72rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--muted); }
+  header.topbar h1{ font-family:var(--serif); font-size:1.05rem; font-weight:600; margin:0; text-wrap:balance; }
+  header.topbar .titles{ display:flex; flex-direction:column; gap:0.1rem; }
+  #nav-toggle{
+    display:none; margin-left:auto; background:none; border:1px solid var(--line); color:var(--ink);
+    font-family:var(--mono); font-size:0.8rem; padding:0.4rem 0.7rem; border-radius:6px; cursor:pointer;
+  }
+
+  .shell{ display:grid; grid-template-columns:16.5rem minmax(0,1fr); gap:2.5rem; max-width:78rem; margin:0 auto; padding:0 1.25rem; }
+  @media (max-width: 960px){
+    .shell{ grid-template-columns:1fr; }
+    #nav-toggle{ display:inline-block; }
+  }
+
+  aside.sidebar{ position:sticky; top:3.6rem; align-self:start; max-height:calc(100vh - 4.2rem); overflow-y:auto; padding:1.75rem 0 2rem; }
+  @media (max-width: 960px){
+    aside.sidebar{
+      position:fixed; inset:3.6rem 0 0 0; background:var(--paper); z-index:19; max-height:none;
+      transform:translateX(-100%); transition:transform 160ms ease; padding:1.25rem;
+      border-right:1px solid var(--line);
+    }
+    aside.sidebar.open{ transform:translateX(0); }
+  }
+  nav.toc{ display:flex; flex-direction:column; gap:0.15rem; }
+  nav.toc a{
+    font-family:var(--mono); font-size:0.8rem; color:var(--muted); text-decoration:none;
+    padding:0.3rem 0.6rem; border-radius:6px; border-left:2px solid transparent;
+  }
+  nav.toc a:hover{ color:var(--ink); background:var(--panel-2); }
+  nav.toc a.active{ color:var(--domain-ink); background:var(--domain-bg); border-left-color:var(--domain); font-weight:600; }
+  nav.toc .n{ display:inline-block; width:1.4rem; color:var(--muted); }
+
+  .legend{ margin-top:1.75rem; padding-top:1.25rem; border-top:1px solid var(--line); }
+  .legend h2{ font-family:var(--mono); font-size:0.68rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--muted); margin:0 0 0.65rem; font-weight:600; }
+  .legend ul{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:0.45rem; }
+  .legend li{ display:flex; align-items:center; gap:0.55rem; font-size:0.82rem; }
+  .swatch{ width:0.7rem; height:0.7rem; border-radius:2px; flex:none; }
+
+  main{ min-width:0; padding:2.25rem 0 6rem; }
+  .lede{ max-width:var(--measure); color:var(--muted); font-size:1.02rem; }
+  section{ max-width:var(--measure); margin-bottom:3.25rem; scroll-margin-top:4.5rem; }
+  section.wide{ max-width:none; }
+  section.wide > *{ max-width:var(--measure); }
+  section.wide table, section.wide .code-block, section.wide .mermaid-card{ max-width:none; }
+
+  h2.section-title{
+    font-family:var(--serif); font-size:1.65rem; font-weight:600; margin:0 0 1.1rem; text-wrap:balance;
+    display:flex; align-items:baseline; gap:0.65rem;
+  }
+  h2.section-title .num{ font-family:var(--mono); font-size:1.05rem; color:var(--domain); font-weight:600; }
+  h3.subsection-title{ font-family:var(--serif); font-size:1.2rem; font-weight:600; margin:1.9rem 0 0.85rem; text-wrap:balance; }
+
+  p{ margin:0 0 1rem; }
+  ul, ol{ margin:0 0 1rem; padding-left:1.35rem; }
+  li{ margin-bottom:0.45rem; }
+  strong{ color:var(--ink); }
+
+  hr.rule{ border:none; border-top:1px solid var(--line); margin:2.75rem 0; max-width:var(--measure); }
+
+  .table-wrap{ overflow-x:auto; border:1px solid var(--line); border-radius:10px; margin:0 0 1.1rem; }
+  table{ border-collapse:collapse; width:100%; font-size:0.9rem; background:var(--panel); }
+  th, td{ text-align:left; padding:0.6rem 0.85rem; border-bottom:1px solid var(--line); vertical-align:top; }
+  thead th{ font-family:var(--mono); font-size:0.7rem; letter-spacing:0.04em; text-transform:uppercase; color:var(--muted); background:var(--panel-2); white-space:nowrap; }
+  tbody tr:last-child td{ border-bottom:none; }
+  tbody tr:hover{ background:var(--panel-2); }
+  td code, th code{ white-space:nowrap; }
+
+  .code-block{ margin:0 0 1.1rem; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--panel); }
+  .code-block figcaption{
+    display:flex; align-items:center; gap:0.6rem; padding:0.5rem 0.85rem; background:var(--panel-2);
+    border-bottom:1px solid var(--line); font-family:var(--mono); font-size:0.78rem; color:var(--muted);
+  }
+  .code-block .code-path{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .code-block pre{ margin:0; padding:0.95rem 1.1rem; overflow-x:auto; }
+  .code-block code{ background:none; padding:0; font-size:0.84rem; line-height:1.6; color:var(--ink); white-space:pre; }
+
+  .tag{
+    font-family:var(--mono); font-size:0.68rem; letter-spacing:0.03em; text-transform:uppercase;
+    padding:0.2rem 0.5rem; border-radius:99px; font-weight:600; white-space:nowrap;
+  }
+  .tag-domain{ background:var(--domain-bg); color:var(--domain-ink); }
+  .tag-application{ background:var(--application-bg); color:var(--application-ink); }
+  .tag-adapters{ background:var(--adapters-bg); color:var(--adapters-ink); }
+  .tag-delivery{ background:var(--delivery-bg); color:var(--delivery-ink); }
+
+  .mermaid-card{ background:#FBFCFC; border:1px solid var(--line); border-radius:10px; padding:1.25rem; margin:0 0 0.75rem; overflow-x:auto; }
+  .mermaid-card pre.mermaid{ margin:0; display:block; width:max-content; }
+  .mermaid-card svg{ display:block; max-width:none !important; }
+  figure.diagram{ margin:0 0 1.1rem; }
+  figure.diagram figcaption{ font-family:var(--mono); font-size:0.78rem; color:var(--muted); margin-top:0.6rem; }
+
+  .callout{ border:1px solid var(--line); border-left:3px solid var(--application); background:var(--panel); border-radius:0 10px 10px 0; padding:1rem 1.25rem; margin:0 0 1.1rem; }
+  .callout h4{ margin:0 0 0.6rem; font-family:var(--mono); font-size:0.75rem; letter-spacing:0.04em; text-transform:uppercase; color:var(--application); }
+  .callout ul{ margin-bottom:0; }
+  .callout.bug{ border-left-color:#C0392B; }
+  .callout.bug h4{ color:#C0392B; }
+  .callout.win{ border-left-color:var(--domain); }
+  .callout.win h4{ color:var(--domain); }
+
+  details.qa{ border:1px solid var(--line); border-radius:10px; margin:0 0 0.75rem; background:var(--panel); overflow:hidden; }
+  details.qa summary{
+    cursor:pointer; list-style:none; padding:0.85rem 1.1rem; font-weight:600; font-family:var(--sans);
+    display:flex; align-items:center; gap:0.6rem;
+  }
+  details.qa summary::-webkit-details-marker{ display:none; }
+  details.qa summary::before{ content:"›"; font-family:var(--mono); color:var(--domain); font-weight:700; transition:transform 120ms ease; flex:none; }
+  details.qa[open] summary::before{ transform:rotate(90deg); }
+  details.qa .qa-body{ padding:0 1.1rem 1.1rem; color:var(--muted); }
+  details.qa .qa-body p:last-child{ margin-bottom:0; }
+  details.qa .qa-body strong{ color:var(--ink); }
+
+  footer.doc-footer{ max-width:var(--measure); padding:2rem 0 4rem; color:var(--muted); font-size:0.88rem; border-top:1px solid var(--line); margin-top:1rem; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <button id="nav-toggle" aria-label="Toggle table of contents" aria-expanded="false">Contents</button>
+  <div class="titles" style="margin-left:0.25rem;">
+    <span class="kicker">BLE SDK Deep Dive</span>
+    <h1>Smart Wearables Platform — the BLE stack, end to end</h1>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar" id="toc-sidebar">
+    <nav class="toc" aria-label="Table of contents">
+      <a href="#s1"><span class="n">01</span>Mental model: two SDKs</a>
+      <a href="#s2"><span class="n">02</span>The GATT profile</a>
+      <a href="#s3"><span class="n">03</span>Wire encoding, byte by byte</a>
+      <a href="#s4"><span class="n">04</span>GAP: firmware side</a>
+      <a href="#s5"><span class="n">05</span>GAP: client side (3 transports)</a>
+      <a href="#s6"><span class="n">06</span>Client SDK architecture</a>
+      <a href="#s7"><span class="n">07</span>Firmware SDK architecture</a>
+      <a href="#s8"><span class="n">08</span>End-to-end: one heartbeat</a>
+      <a href="#s9"><span class="n">09</span>Design decisions, justified</a>
+      <a href="#s10"><span class="n">10</span>Keus comparison</a>
+      <a href="#s11"><span class="n">11</span>War stories: real bugs found</a>
+      <a href="#s13"><span class="n">13</span>Protobuf: why, how, what changes</a>
+      <a href="#s14"><span class="n">14</span>Likely interview Q&amp;A</a>
+    </nav>
+    <div class="legend">
+      <h2>Layer legend</h2>
+      <ul>
+        <li><span class="swatch" style="background:var(--domain)"></span>Domain — pure rules, no I/O</li>
+        <li><span class="swatch" style="background:var(--application)"></span>Application — orchestration, ports</li>
+        <li><span class="swatch" style="background:var(--adapters)"></span>Adapters — concrete I/O</li>
+        <li><span class="swatch" style="background:var(--delivery)"></span>Delivery — outer edge, UI</li>
+      </ul>
+    </div>
+  </aside>
+
+  <main>
+    <p class="lede" style="margin-top:0.25rem;">A code-level walkthrough of every BLE-related piece of this project, written for interview prep: the GATT profile, both sides' GAP handling, both SDKs' architecture, a full trace of one reading from firmware tick to phone screen, every deliberate design decision with its reasoning, the comparison against a real production reference (Keus), and the real bugs found chasing this to work on physical hardware. Click any <strong>Q&amp;A</strong> entry in §14 to expand a rehearsed answer.</p>
+
+    <hr class="rule" />
+
+    <section id="s1">
+      <h2 class="section-title"><span class="num">01</span>Mental model: two SDKs, one spec</h2>
+      <p>This project has <strong>two</strong> genuinely separate BLE SDKs, not one shared between phone and firmware — and that's a deliberate architectural choice, not a gap:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Package</th><th>Role</th><th>Consumers</th><th>BLE role played</th></tr></thead>
+          <tbody>
+            <tr><td><code>sdk/</code></td><td>Client-facing SDK — a phone app's window onto the wearable</td><td><code>companion-app</code> (web), <code>companion-app-native</code> (RN/iOS)</td><td>GAP <strong>central</strong> (scans, connects to a peripheral)</td></tr>
+            <tr><td><code>firmware-esp32/components/ble_peripheral_sdk/</code></td><td>Firmware-facing SDK — a generic, reusable NimBLE peripheral library</td><td><code>firmware-esp32/main/adapters/ble_gatt_profile.c</code> (this project's own GATT profile)</td><td>GAP <strong>peripheral</strong> (advertises, accepts one connection)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Both implement <strong>the same documented wire spec</strong> (<code>docs/03_Technical_PRD_Firmware_Simulator.md</code> §4 — the GATT profile, byte layouts, opcodes) as two independent implementations, not one shared codebase. This mirrors exactly how a real product works: a phone SDK and a device's firmware are built by different teams, in different languages, released on different schedules — they agree on a spec, not on shared source. The firmware-simulator's Python <code>gatt_codec.py</code>, the real ESP32 firmware's C <code>ble_gatt_profile.c</code>, and the JS SDK's <code>protocol.js</code> are three independent encoders/decoders of the exact same bytes.</p>
+      <p><strong>Added 2026-07-31:</strong> the Control Point channel's wire format is now <code>proto/control.proto</code> — a real protobuf schema, compiled three separate times (nanopb for the C firmware, protobufjs for the JS SDK, the standard <code>protobuf</code> package for the Python simulator) rather than hand-copied. This doesn't change the "two independent implementations of one spec" principle above — it makes the spec itself machine-checkable instead of a prose table two-to-three humans had to keep in byte-for-byte agreement by hand. See §13 for the full why/how/what-changed writeup — the interviewer's explicit ask for protobuf understanding lives there.</p>
+      <p><strong>Neither SDK is built on top of the other.</strong> There's no shared library imported by both firmware and phone — that would require a language both a phone (JS) and an ESP32 (C) run, which doesn't exist. What <em>is</em> shared, on each side individually, is a genuine reuse boundary: the client SDK's <code>Transport</code> port lets three different radios (mock WebSocket, Web Bluetooth, native) plug into one <code>WearableClient</code>; the firmware SDK's config-driven GATT builder lets a second product's firmware reuse the exact same NimBLE plumbing with a completely different characteristic table.</p>
+      <div class="callout">
+        <h4>The one-sentence answer, if asked directly</h4>
+        <p>"There are two BLE SDKs here: a client-side one the phone apps use to talk to any device implementing this GATT profile, and a firmware-side one that lets a future product's firmware reuse all the generic NimBLE plumbing without touching a single line of it. They're independent because a phone and an ESP32 don't share a runtime — they share a <em>spec</em>, which is documented in <code>docs/03</code> §4 and implemented twice, on purpose."</p>
+      </div>
+    </section>
+
+    <section id="s2">
+      <h2 class="section-title"><span class="num">02</span>The GATT profile — the actual wire contract</h2>
+      <p>Two standard BLE SIG services are reused where they fit, plus one custom service (<code>Wearable Activity</code>) for what BLE has no standard characteristic for. This is the single source of truth both SDKs implement:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Service</th><th>UUID</th><th>Characteristic</th><th>UUID</th><th>Properties</th><th>Payload</th></tr></thead>
+          <tbody>
+            <tr><td>Heart Rate <span class="tag" style="background:var(--panel-2);color:var(--muted)">SIG standard</span></td><td><code>0x180D</code></td><td>Heart Rate Measurement</td><td><code>0x2A37</code></td><td>Notify</td><td>flags(u8, always 0) + value(u8) + seq(u16 LE)</td></tr>
+            <tr><td>Battery <span class="tag" style="background:var(--panel-2);color:var(--muted)">SIG standard</span></td><td><code>0x180F</code></td><td>Battery Level</td><td><code>0x2A19</code></td><td>Read, Notify</td><td>percent(u8) + seq(u16 LE)</td></tr>
+            <tr><td rowspan="3">Wearable Activity <span class="tag" style="background:var(--panel-2);color:var(--muted)">custom</span></td><td rowspan="3"><code>6e400001-b5a3-f393-e0a9-e50e24dcca9e</code></td><td>Step Count</td><td><code>...002</code></td><td>Notify</td><td>cumulative(u32 LE) + delta(i16 LE) + seq(u16 LE)</td></tr>
+            <tr><td>Device Status</td><td><code>...003</code></td><td>Read, Notify</td><td>status_code(u8, enum) + seq(u16 LE)</td></tr>
+            <tr><td>Control Point</td><td><code>...004</code></td><td>Write, Write No Response, Notify</td><td>protobuf-encoded <code>ControlCommand</code> (write) / <code>ControlResponse</code> (notify response) — <code>proto/control.proto</code>, §13</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Reusing the standard Heart Rate and Battery services isn't cosmetic — it means any generic BLE central (even a stock phone health app, not just this project's own SDK) could subscribe to those two with zero custom parsing. Only the vendor-specific Activity service needs bespoke client code — exactly how real fitness wearables mix standard and vendor services in practice.</p>
+      <h3 class="subsection-title">Why Control Point is one characteristic, not per-command endpoints</h3>
+      <p>The Control Point pattern — one characteristic that accepts a write (opcode + params) and replies via a notification on the <em>same</em> characteristic — mirrors real BLE SIG profiles like Cycling Power's Control Point, rather than inventing a bespoke multi-characteristic RPC scheme. It's also exactly the same shape a fixed, generic "Request/Response pipe" GATT design would use (see §10) — the difference here is this project keeps <em>per-feature</em> characteristics (Heart Rate, Battery, Step Count, Device Status) alongside the one command channel, rather than collapsing everything into a pipe.</p>
+      <h3 class="subsection-title">Notify vs. Write — a deliberate reliability choice, not a default</h3>
+      <p>Heart Rate, Step Count, Battery, and Device Status all use <strong>Notify</strong> — fire-and-forget, no client acknowledgement. This is the correct choice for high-frequency telemetry: an <em>Indication</em> (which requires ack) adds latency and a radio round-trip that doesn't pay for itself on data that's naturally lossy anyway — a missed heart-rate sample simply doesn't matter when the next one arrives in a second. The <strong>Control Point</strong> uses <strong>Write</strong> because commands need a guaranteed, explicit response — <code>set_activity_mode</code> either took effect or it didn't, and the caller needs to know which.</p>
+      <p>Because Notify has zero delivery guarantee, every notification carries a monotonically increasing per-characteristic <code>seq</code> (a <code>u16</code>, wraps at 65536). Nothing recovers a dropped sample — that's inherent to BLE — but the client SDK detects a gap and surfaces <code>missedCount</code> on every reading (see <code>WearableClient._trackSeqGap</code>, §6), which is the honest, real-world-accurate behavior instead of pretending delivery is guaranteed.</p>
+    </section>
+
+    <section id="s3">
+      <h2 class="section-title"><span class="num">03</span>Wire encoding, byte by byte</h2>
+      <p>Real BLE ATT payloads are small: the default (un-negotiated) MTU is 23 bytes, 20 usable after the 3-byte ATT header. Every characteristic above fits comfortably under that, so payloads are <strong>packed binary, not JSON</strong> — both SDKs enforce the same <code>MTU = 20</code> ceiling so a payload that wouldn't fit over real BLE can't silently work in either implementation.</p>
+      <div class="code-block">
+        <figcaption><span class="code-path">sdk/src/adapters/protocol.js — decode a Heart Rate notification</span><span class="tag tag-adapters">adapters</span></figcaption>
+        <pre><code>function decodeHeartRate(view) {
+  // payload: flags(u8, ignored) + value(u8) + seq(u16 LE)
+  return heartRateReading(view.getUint8(1), view.getUint16(2, true))
+}</code></pre>
+      </div>
+      <div class="code-block">
+        <figcaption><span class="code-path">firmware-esp32/main/adapters/ble_gatt_profile.c — encode the same shape</span><span class="tag tag-adapters">adapters</span></figcaption>
+        <pre><code>static void encode_heart_rate(const heart_rate_reading_t *r, uint8_t *out, uint16_t *len)
+{
+    out[0] = 0x00;                       /* flags: uint8 HR format */
+    out[1] = r->value;
+    out[2] = (uint8_t)(r->seq &amp; 0xFF);
+    out[3] = (uint8_t)(r->seq &gt;&gt; 8);      /* seq, little-endian */
+    *len = 4;
+}</code></pre>
+      </div>
+      <p>Note the one asymmetry between the two sides worth being able to explain cleanly: the SDK's <code>decode()</code> takes a <strong>framed</strong> byte array — <code>[characteristic_id][payload]</code> — while the firmware's encoders never emit that leading ID byte at all.</p>
+      <div class="callout">
+        <h4>Why the SDK frames with a characteristic-ID byte but the firmware doesn't</h4>
+        <p><code>protocol.js</code>'s framing convention (<code>CHARACTERISTIC_HEART_RATE = 0x01</code>, etc.) is an artifact of the <strong>mock transport</strong>: <code>MockTransport.js</code> multiplexes every characteristic over one WebSocket, so it needs a byte to say which characteristic a given message is for. Real BLE never needs this — the ATT protocol already tells you which characteristic fired via the GATT handle/subscription itself (a <code>characteristicvaluechanged</code> event carries its own characteristic reference). Rather than fork <code>decode()</code> into "mock" and "real" variants, both real-BLE transports (<code>BleTransport.js</code>, <code>BleTransportNative.js</code>) <strong>synthesize</strong> the same one-byte prefix on receipt (their own <code>toFrame()</code> helpers) before calling the exact same <code>decode()</code> the mock uses — keeping <code>protocol.js</code>, already covered by its own tests, completely unchanged across all three transports. Symmetrically, outbound Control Point writes strip that synthetic byte back off before hitting the real GATT write call, since real BLE addresses a characteristic by its handle, never by a payload byte.</p>
+      </div>
+      <h3 class="subsection-title">Control Point: command out, response in — protobuf, not hand-packed</h3>
+      <p><strong>Added 2026-07-31.</strong> Unlike every other characteristic on this page, Control Point's payload is no longer a hand-counted byte layout — it's a real protobuf message, <code>proto/control.proto</code>, compiled independently into C (nanopb), JS (protobufjs), and Python (the standard <code>protobuf</code> package). The full why/how/tradeoffs live in §13; here's just what the code actually looks like on each side.</p>
+      <div class="code-block">
+        <figcaption><span class="code-path">proto/control.proto — the one shared schema</span><span class="tag tag-domain">shared spec</span></figcaption>
+        <pre><code>message SetPlaybackSpeed { float multiplier = 1; }
+message RequestSync {}
+message OtaStub { string version = 1; }
+message SetActivityMode { ActivityMode mode = 1; }
+
+message ControlCommand {
+  oneof command {
+    SetPlaybackSpeed set_playback_speed = 1;
+    RequestSync request_sync = 2;
+    OtaStub ota_stub = 3;
+    SetActivityMode set_activity_mode = 4;
+  }
+}
+
+message ControlResponse {
+  uint32 opcode = 1;
+  bool success = 2;
+  string message = 3;
+}</code></pre>
+      </div>
+      <div class="code-block">
+        <figcaption><span class="code-path">sdk/src/adapters/protocol.js — encode a command</span><span class="tag tag-adapters">adapters</span></figcaption>
+        <pre><code>export function encodeSetActivityMode(mode) {
+  const code = ACTIVITY_MODE_CODES[mode]   // { rest: 0, workout: 1, sleep: 2 }
+  const payload = ControlCommand.encode({ setActivityMode: { mode: code } }).finish()
+  return frame(CHARACTERISTIC_CONTROL_POINT, payload)
+}</code></pre>
+      </div>
+      <div class="code-block">
+        <figcaption><span class="code-path">firmware-esp32/main/adapters/ble_gatt_profile.c — decode + respond</span><span class="tag tag-adapters">adapters</span></figcaption>
+        <pre><code>static int write_control_point(void *arg, const uint8_t *data, uint16_t len, uint8_t *response,
+                                uint16_t *response_len, uint16_t response_buf_size)
+{
+    wearable_control_ControlCommand cmd = wearable_control_ControlCommand_init_zero;
+    pb_istream_t istream = pb_istream_from_buffer(data, len);
+    pb_decode(&amp;istream, wearable_control_ControlCommand_fields, &amp;cmd);
+
+    switch (cmd.which_command) {                          // the oneof TAG is the opcode
+    case wearable_control_ControlCommand_set_activity_mode_tag:
+        opcode = CONTROL_OP_SET_ACTIVITY_MODE;
+        mode_byte = (uint8_t)cmd.command.set_activity_mode.mode;
+        params = &amp;mode_byte; params_len = 1;
+        break;
+    /* ...other three oneof cases... */
+    }
+    control_result_t result = control_write_handler(opcode, params, params_len);
+    encode_control_response(opcode, &amp;result, response, response_len, response_buf_size);
+    return 0;
+}</code></pre>
+      </div>
+      <p>Note what this callback actually does: it decodes protobuf, then <strong>translates the result back into this project's pre-existing <code>(opcode, raw params)</code> shape</strong> before calling <code>control_write_handler</code>. <code>domain/control.h</code>'s <code>control_opcode_t</code> enum and <code>application/sampling.c</code>'s handler signature are completely unchanged by this migration — protobuf is purely an <code>adapters/</code>-layer concern, exactly where the hand-rolled codec it replaced also lived. That's the clean-architecture payoff made concrete: swapping a wire format touched one file's decode/encode functions, not the application or domain layers.</p>
+      <p>The Python firmware-simulator (<code>firmware-simulator/adapters/gatt_codec.py</code>) is the <strong>third</strong> independent implementation, using the standard <code>protobuf</code> package's generated <code>control_pb2.py</code> — necessary because <code>MockTransport.js</code> shares <code>protocol.js</code>'s encoder with the two real-BLE transports (see §13's own war story on this).</p>
+      <h3 class="subsection-title">The 128-bit custom UUIDs — byte order is the #1 real bug here</h3>
+      <div class="code-block">
+        <figcaption><span class="code-path">firmware-esp32/main/adapters/ble_gatt_profile.c</span><span class="tag tag-adapters">adapters</span></figcaption>
+        <pre><code>/* BLE_UUID128_DECLARE takes bytes in little-endian WIRE order —
+ * reversed from how the UUID string reads left-to-right. Only the
+ * last byte differs across these four (service .../01, step .../02,
+ * status .../03, control .../04). */
+static const ble_uuid128_t wearable_activity_svc_uuid =
+    BLE_UUID128_INIT(0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0,
+                      0x93, 0xf3, 0xa3, 0xb5, 0x01, 0x00, 0x40, 0x6e);</code></pre>
+      </div>
+      <p>This encodes the string <code>6e400001-b5a3-f393-e0a9-e50e24dcca9e</code> — reversed. This byte-reversal is flagged in the firmware source itself as "the single most common real bug with custom NimBLE UUIDs" (a service silently not appearing in a scanner) — worth being able to explain even though it was gotten right the first time here.</p>
+    </section>
+
+    <section id="s4">
+      <h2 class="section-title"><span class="num">04</span>GAP layer — firmware (peripheral) side</h2>
+      <p>GAP (Generic Access Profile) is the layer below GATT that handles advertising, connecting, and connection-parameter negotiation — the "how do two radios find and stay linked to each other" layer, as opposed to GATT's "what data do they exchange." All of it lives in the generic <code>ble_peripheral_sdk</code> component, not in this project's own profile code.</p>
+      <h3 class="subsection-title">Advertising</h3>
+      <div class="code-block">
+        <figcaption><span class="code-path">firmware-esp32/components/ble_peripheral_sdk/ble_peripheral_sdk.c</span><span class="tag tag-adapters">adapters</span></figcaption>
+        <pre><code>static void start_advertising(void)
+{
+    struct ble_hs_adv_fields fields;
+    fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
+    fields.name = (uint8_t *)ble_svc_gap_device_name();   // "sim-device-001"
+    fields.name_is_complete = 1;
+    ble_gap_adv_set_fields(&amp;fields);
+
+    struct ble_gap_adv_params adv_params = {
+        .conn_mode = BLE_GAP_CONN_MODE_UND,   // undirected — anyone can connect
+        .disc_mode = BLE_GAP_DISC_MODE_GEN,   // general discoverable
+    };
+    ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &amp;adv_params, gap_event_handler, NULL);
+}</code></pre>
+      </div>
+      <p>Advertising restarts automatically on disconnect and on <code>BLE_GAP_EVENT_ADV_COMPLETE</code> — the device is always either connected or advertising, never silently invisible.</p>
+      <h3 class="subsection-title">The GAP event switch</h3>
+      <p>One function, <code>gap_event_handler()</code>, handles every GAP-level event NimBLE delivers. The cases that matter for this interview:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Event</th><th>What this firmware does</th></tr></thead>
+          <tbody>
+            <tr><td><code>BLE_GAP_EVENT_CONNECT</code></td><td>Rejects a second simultaneous connection explicitly (<code>ble_gap_terminate(..., BLE_ERR_CONN_LIMIT)</code>); otherwise stores the handle, logs negotiated params, fires <code>on_conn_event(CONNECTED)</code>, and arms the connection-interval-widening timer.</td></tr>
+            <tr><td><code>BLE_GAP_EVENT_DISCONNECT</code></td><td>Clears the stored handle, cancels the interval-widening timer, fires <code>on_conn_event(DISCONNECTED)</code>, restarts advertising.</td></tr>
+            <tr><td><code>BLE_GAP_EVENT_SUBSCRIBE</code></td><td>Logged only — <code>cur_notify</code> tells you whether a given characteristic's CCCD is now enabled. Real diagnostic value: this is what confirmed the Device Status race in §11.</td></tr>
+            <tr><td><code>BLE_GAP_EVENT_MTU</code></td><td>Logged only — confirms the negotiated MTU (256 in live testing, well above the 20-byte design ceiling this profile still targets for safety).</td></tr>
+            <tr><td><code>BLE_GAP_EVENT_CONN_UPDATE</code></td><td>Logs the actually-negotiated <code>conn_itvl</code>/<code>conn_latency</code>/<code>supervision_timeout</code> via <code>ble_gap_conn_find()</code> — confirms whether the connection-interval-widening request in §9 actually took effect.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3 class="subsection-title">Single-connection enforcement — two independent layers</h3>
+      <p>This is a wearable: it only ever needs to talk to one phone at a time. That's enforced twice, deliberately redundant:</p>
+      <ol>
+        <li><strong>Build-time:</strong> <code>CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1</code> in <code>sdkconfig.defaults</code> — NimBLE itself won't allocate a second connection object.</li>
+        <li><strong>Runtime, explicit:</strong> if <code>BLE_GAP_EVENT_CONNECT</code> ever fires while <code>s_conn_handle</code> is already set, the handler calls <code>ble_gap_terminate()</code> with <code>BLE_ERR_CONN_LIMIT (0x09)</code> rather than silently overwriting the stored handle. Adopted directly from the Keus reference (§10) — a real gap the original code had.</li>
+      </ol>
+      <h3 class="subsection-title">Connection-interval widening — the speed/power tradeoff, live</h3>
+      <p>The connection interval is how often the central and peripheral radios wake up to talk — shorter means faster data delivery and setup, longer means less radio-on time and better battery life. This firmware requests <em>two different intervals over one connection's lifetime</em>:</p>
+      <div class="code-block">
+        <figcaption><span class="code-path">firmware-esp32/main/adapters/ble_gatt_profile.c — config handed to the SDK</span><span class="tag tag-adapters">adapters</span></figcaption>
+        <pre><code>#define CONN_PARAM_UPDATE_DELAY_US (3 * 1000 * 1000)   // 3s after connect
+
+const ble_peripheral_sdk_config_t config = {
+    /* ... */
+    .conn_param_update_delay_us = CONN_PARAM_UPDATE_DELAY_US,
+    .conn_itvl_min = 80,    // 100ms  (80 * 1.25ms/unit)
+    .conn_itvl_max = 100,   // 125ms
+    .conn_latency = 0,
+    .conn_supervision_timeout = 400,  // 4s (400 * 10ms/unit)
+};</code></pre>
+      </div>
+      <p>The connection <em>starts</em> at whatever fast interval the central (the phone) itself proposes for initial GATT discovery + subscribing to all five characteristics — no request from this firmware slows that down. Three seconds later — comfortably after setup is done — <code>request_conn_param_update()</code> fires and asks the central to widen the interval to 100–125ms, since the real steady-state traffic here (three ~4–20 byte notifications, once a second) doesn't need a tight interval at all. This is a <em>request</em>, not a guarantee — <code>BLE_GAP_EVENT_CONN_UPDATE</code>'s logging confirms whatever the central actually agreed to.</p>
+    </section>
+
+    <section id="s5">
+      <h2 class="section-title"><span class="num">05</span>GAP layer — client (central) side, three transports</h2>
+      <p>The SDK's <code>Transport</code> port (<code>sdk/src/application/ports.js</code>) is implemented three times — <code>MockTransport.js</code> (WebSocket, for the simulator), <code>BleTransport.js</code> (Web Bluetooth, browser), <code>BleTransportNative.js</code> (react-native-ble-manager, iOS/Android) — all exposing the exact same five-method shape (<code>connect</code>/<code>disconnect</code>/<code>write</code>/<code>onNotification</code>/<code>onDisconnect</code>) to one unchanged <code>WearableClient</code>. Only the two real-BLE ones actually perform GAP central-role work: scan, connect, discover, subscribe.</p>
+      <h3 class="subsection-title">The connect sequence (native transport, hardware-verified)</h3>
+      <ol>
+        <li><strong>Scan</strong> — <code>BleManager.scan({ serviceUUIDs: [], seconds: 6, allowDuplicates: false })</code>; a global <code>onDiscoverPeripheral</code> event fires per advertisement, filtered locally by exact advertised name (<code>deviceId</code>, e.g. <code>"sim-device-001"</code>) — the library has no built-in name filter.</li>
+        <li><strong>Connect</strong> — <code>BleManager.connect(peripheralId)</code>, a real GAP link-layer connection request.</li>
+        <li><strong>Discover services</strong> — <code>BleManager.retrieveServices(peripheralId, [HEART_RATE_SERVICE, BATTERY_SERVICE, WEARABLE_ACTIVITY_SERVICE])</code> — <strong>scoped</strong> to exactly the three services this app uses (see §9 for why this matters).</li>
+        <li><strong>Subscribe</strong> — five <code>BleManager.startNotification()</code> calls (one per notify-capable characteristic), issued concurrently via <code>Promise.all</code>, each a CCCD write + acknowledgement round trip.</li>
+        <li><strong>Fallback read</strong> — a background, non-blocking read of Device Status to recover the one notification the firmware fires before this app could have subscribed to hear it (§11).</li>
+      </ol>
+      <div class="code-block">
+        <figcaption><span class="code-path">sdk/src/adapters/BleTransportNative.js — the shape of connect()</span><span class="tag tag-adapters">adapters</span></figcaption>
+        <pre><code>await ensureStarted(onDebug)
+const peripheral = await scanForDevice(deviceId, onDebug)
+peripheralId = peripheral.id
+await BleManager.connect(peripheralId)
+subscriptions.push(BleManager.onDisconnectPeripheral(...))
+subscriptions.push(BleManager.onDidUpdateValueForCharacteristic(onCharacteristicValue))
+await BleManager.retrieveServices(peripheralId, [HEART_RATE_SERVICE, BATTERY_SERVICE, WEARABLE_ACTIVITY_SERVICE])
+await Promise.all(NOTIFY_TARGETS.map(([svc, chr]) => BleManager.startNotification(peripheralId, svc, chr)))</code></pre>
+      </div>
+      <h3 class="subsection-title">Why a user gesture matters for Web Bluetooth, but not native</h3>
+      <p><code>navigator.bluetooth.requestDevice()</code> (Web Bluetooth, <code>BleTransport.js</code>) must be called from within a real user gesture (a click) — a browser security requirement with no equivalent constraint on native's <code>BleManager.scan()</code>. This shapes the composition root: the web app's connect can only ever be triggered by an actual tap on a Connect button, never auto-fired on page load, unlike the mock transport.</p>
+      <h3 class="subsection-title">Notification delivery — per-characteristic callback vs. one global event</h3>
+      <p>Web Bluetooth fires a distinct <code>characteristicvaluechanged</code> event per subscribed characteristic (register a listener once per characteristic). <code>react-native-ble-manager</code> instead delivers <strong>every</strong> characteristic update for <strong>every</strong> peripheral through one shared global event (<code>onDidUpdateValueForCharacteristic</code>) — this project's own listener has to filter by <code>peripheralId</code> and map the UUID back to a characteristic-ID byte itself, rather than getting per-characteristic dispatch for free.</p>
+    </section>
+
+    <section id="s6">
+      <h2 class="section-title"><span class="num">06</span>Client SDK architecture (<code>sdk/</code>)</h2>
+    </section>
+
+    <section id="s6b" class="wide" style="margin-top:-2rem;">
+      <figure class="diagram">
+        <div class="mermaid-card">
+<pre class="mermaid">
+%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'16px', 'primaryTextColor':'#101820', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'tertiaryColor':'#FBFCFC'}, 'flowchart': {'nodeSpacing': 36, 'rankSpacing': 60, 'padding': 12}}}%%
+flowchart TB
+    classDef domain fill:#E3F3F4,stroke:#0F7B8A,color:#0B4A52,stroke-width:1.5px
+    classDef application fill:#F7E7E5,stroke:#B4483F,color:#7A2F29,stroke-width:1.5px
+    classDef adapters fill:#F3EAD4,stroke:#96721E,color:#5E4713,stroke-width:1.5px
+    classDef port fill:#F2F2F2,stroke:#9A9A9A,color:#444444,stroke-dasharray: 3 3
+
+    subgraph Domain
+        MDL["domain/models.js&lt;br/&gt;heartRateReading/batteryLevelReading/&lt;br/&gt;stepCountReading/statusChangeReading&lt;br/&gt;(plain factory fns, no I/O)"]
+    end
+    subgraph Application
+        WC["WearableClient&lt;br/&gt;typed events, sendControl(), seq-gap tracking"]
+        PORT["Transport port (ports.js)&lt;br/&gt;connect/disconnect/write/&lt;br/&gt;onNotification/onDisconnect"]
+    end
+    subgraph "Adapters — three independent Transport implementations"
+        PROTO["protocol.js&lt;br/&gt;encode/decode, MTU=20 enforced"]
+        MOCK["MockTransport.js&lt;br/&gt;WebSocket + reconnect backoff"]
+        WEB["BleTransport.js&lt;br/&gt;Web Bluetooth (Chrome/Edge)"]
+        NATIVE["BleTransportNative.js&lt;br/&gt;react-native-ble-manager"]
+    end
+
+    MDL --> PROTO
+    WC -.->|depends on| PORT
+    MOCK -.->|implements| PORT
+    WEB -.->|implements| PORT
+    NATIVE -.->|implements| PORT
+    MOCK --> PROTO
+    WEB --> PROTO
+    NATIVE --> PROTO
+    PORT --> WC
+
+    class MDL domain
+    class WC,PORT application
+    class PROTO,MOCK,WEB,NATIVE adapters
+</pre>
+        </div>
+        <figcaption>Fig. A — <code>sdk/</code>'s clean-architecture layering; WearableClient never imports a concrete Transport, only the port</figcaption>
+      </figure>
+    </section>
+
+    <section id="s6c">
+      <h3 class="subsection-title"><code>WearableClient</code> — the public facade</h3>
+      <p>The one class every consumer actually talks to. It never touches a byte or a transport detail — it orchestrates whichever <code>Transport</code> it's handed into an event-based API:</p>
+      <div class="code-block">
+        <figcaption><span class="code-path">sdk/src/application/WearableClient.js</span><span class="tag tag-application">application</span></figcaption>
+        <pre><code>constructor({ transport }) {
+  this._transport = transport
+  this._transport.onNotification((reading) => this._handleNotification(reading))
+  this._transport.onDisconnect(() => this._emit('disconnected'))
+}
+
+async sendControl(commandName, params = {}) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new TimeoutError(...)), 3000)
+    this._pendingControl = { resolve, reject, timer }
+    this._transport.write({ name: commandName, params }).catch(...)
+  })
+}</code></pre>
+      </div>
+      <p>Three things worth being able to explain about this class:</p>
+      <ul>
+        <li><strong>One in-flight command at a time.</strong> <code>sendControl</code> assumes any Control Point response belongs to whichever command is currently pending, rather than matching by opcode — a deliberate simplification valid because this SDK never issues a second command before the first resolves or times out.</li>
+        <li><strong>Sequence-gap tracking is per reading-type, not global.</strong> <code>_trackSeqGap</code> keeps a <code>{ heartRate: 5, stepCount: 12, ... }</code> map, since each characteristic's <code>seq</code> counter is independent on the wire.</li>
+        <li><strong>Errors are typed, not strings</strong> — <code>ConnectionError</code>, <code>TimeoutError</code>, <code>ProtocolDecodeError</code>, <code>PayloadTooLargeError</code> — so a consumer can branch on <code>instanceof</code> instead of parsing a message.</li>
+      </ul>
+      <h3 class="subsection-title">The <code>Transport</code> port — the SDK's only seam</h3>
+      <p><code>WearableClient</code> depends only on this shape (<code>sdk/src/application/ports.js</code>), never a concrete class — textbook dependency inversion, and the reason a third transport (native) could be added later without touching <code>WearableClient</code> at all:</p>
+      <div class="code-block">
+        <figcaption><span class="code-path">sdk/src/application/ports.js</span><span class="tag tag-application">application (port)</span></figcaption>
+        <pre><code>/**
+ * @typedef {Object} Transport
+ * @property {(deviceId: string) => Promise&lt;void&gt;} connect
+ * @property {() => Promise&lt;void&gt;} disconnect
+ * @property {(command: ControlCommand) => Promise&lt;void&gt;} write
+ * @property {(callback: (reading: Object) => void) => void} onNotification
+ * @property {(callback: () => void) => void} onDisconnect
+ */</code></pre>
+      </div>
+      <p><code>write</code>/<code>onNotification</code> exchange already-<strong>decoded</strong> shapes, never raw bytes — each adapter owns 100% of its own wire-format translation internally. <code>WearableClient</code> is never aware bytes exist.</p>
+    </section>
+
+    <section id="s7">
+      <h2 class="section-title"><span class="num">07</span>Firmware SDK architecture (<code>ble_peripheral_sdk</code>)</h2>
+      <p>Extracted 2026-07-31, specifically because the interviewer's ask was to see a genuine BLE SDK on the firmware side too — before this, every NimBLE GAP/GATT boilerplate line lived directly in this project's own adapter file, with zero reusable layer underneath.</p>
+    </section>
+
+    <section id="s7b" class="wide" style="margin-top:-2rem;">
+      <figure class="diagram">
+        <div class="mermaid-card">
+<pre class="mermaid">
+%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'16px', 'primaryTextColor':'#101820', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'tertiaryColor':'#FBFCFC'}, 'flowchart': {'nodeSpacing': 36, 'rankSpacing': 60, 'padding': 12}}}%%
+flowchart TB
+    classDef domain fill:#E3F3F4,stroke:#0F7B8A,color:#0B4A52,stroke-width:1.5px
+    classDef application fill:#F7E7E5,stroke:#B4483F,color:#7A2F29,stroke-width:1.5px
+    classDef adapters fill:#F3EAD4,stroke:#96721E,color:#5E4713,stroke-width:1.5px
+
+    subgraph "main/domain"
+        MDL["models.h/control.h&lt;br/&gt;plain structs+enums, zero framework knowledge"]
+    end
+    subgraph "main/application"
+        SUC["sampling.c&lt;br/&gt;periodic tick, publish-or-buffer,&lt;br/&gt;Control Point opcode dispatch"]
+    end
+    subgraph "main/adapters — product-specific"
+        PROF["ble_gatt_profile.c&lt;br/&gt;UUIDs, byte layouts, opcode meaning&lt;br/&gt;built ONLY against the SDK's public header"]
+    end
+    subgraph "components/ble_peripheral_sdk — generic, reusable"
+        SDK["ble_peripheral_sdk.c&lt;br/&gt;GAP bring-up, advertising, GAP event switch,&lt;br/&gt;dynamic GATT-table builder,&lt;br/&gt;generic access-callback dispatcher,&lt;br/&gt;conn-interval-widening mechanism"]
+    end
+
+    MDL --> SUC
+    SUC -->|"notify_heart_rate() etc."| PROF
+    PROF -->|"config: services[], characteristics[],&lt;br/&gt;read/write callbacks"| SDK
+    SDK <-->|"real NimBLE GAP/GATT calls"| RADIO(["ESP32-C6 BLE radio"])
+
+    class MDL domain
+    class SUC application
+    class PROF,SDK adapters
+</pre>
+        </div>
+        <figcaption>Fig. B — a second product's firmware would replace only <code>ble_gatt_profile.c</code>; <code>ble_peripheral_sdk</code> is linked unmodified</figcaption>
+      </figure>
+    </section>
+
+    <section id="s7c">
+      <h3 class="subsection-title">The core reuse mechanism: a config-driven, dynamically-built GATT table</h3>
+      <p>The standard NimBLE example pattern (and this project's own pre-refactor code) declares a compile-time <code>static const struct ble_gatt_svc_def[]</code> — fine for one fixed product, useless as a reusable library, since a second product's characteristic set can't be expressed at compile time inside someone else's file. <code>ble_peripheral_sdk_init()</code> instead <strong>builds the table at runtime</strong> from an arbitrary caller-supplied list:</p>
+      <div class="code-block">
+        <figcaption><span class="code-path">firmware-esp32/components/ble_peripheral_sdk/ble_peripheral_sdk.c</span><span class="tag tag-adapters">adapters</span></figcaption>
+        <pre><code>chr_ctx_t *ctx_pool = calloc(total_chrs, sizeof(chr_ctx_t));
+struct ble_gatt_svc_def *svc_defs = calloc(config->service_count + 1, sizeof(*svc_defs));
+
+for (size_t s = 0; s < config->service_count; s++) {
+    struct ble_gatt_chr_def *chr_defs = calloc(svc->characteristic_count + 1, sizeof(*chr_defs));
+    for (size_t c = 0; c < svc->characteristic_count; c++) {
+        chr_ctx_t *ctx = &ctx_pool[ctx_i++];
+        ctx->on_read = chr->on_read; ctx->on_write = chr->on_write; ctx->user_arg = chr->user_arg;
+        chr_defs[c].uuid = chr->uuid;
+        chr_defs[c].access_cb = generic_access_cb;   // ONE function for every characteristic
+        chr_defs[c].arg = ctx;                        // ...dispatched via this context pointer
+        chr_defs[c].flags = chr->properties;
+    }
+    svc_defs[s].characteristics = chr_defs;
+}
+ble_gatts_add_svcs(svc_defs);   // heap-allocated, deliberately never freed</code></pre>
+      </div>
+      <p>Two details worth defending if pushed on:</p>
+      <ul>
+        <li><strong>Never freed, on purpose.</strong> NimBLE keeps live pointers into this table for the entire program's lifetime — exactly the same requirement a <code>static const</code> table has, just satisfied on the heap instead of in <code>.rodata</code>. Freeing it would be a use-after-free bug, not a leak worth "fixing."</li>
+        <li><strong>One generic <code>access_cb</code>, not one per characteristic.</strong> NimBLE's <code>ble_gatt_chr_def.arg</code> field carries an opaque pointer per characteristic — this SDK stashes a small <code>chr_ctx_t{on_read, on_write, user_arg}</code> there, so <code>generic_access_cb()</code> can dispatch to the right product callback for <em>any</em> characteristic in <em>any</em> product's table, without the SDK needing to know how many characteristics exist or what they mean.</li>
+      </ul>
+      <h3 class="subsection-title">The clean split, concretely</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Lives in <code>ble_peripheral_sdk</code> (generic)</th><th>Lives in <code>ble_gatt_profile.c</code> (product-specific)</th></tr></thead>
+          <tbody>
+            <tr><td>NimBLE host/GAP bring-up, advertising start/restart</td><td>The actual UUIDs (Heart Rate, Battery, Wearable Activity)</td></tr>
+            <tr><td>The full GAP event switch (connect/disconnect/subscribe/MTU/conn-update)</td><td>The byte layout of every characteristic's value</td></tr>
+            <tr><td>Dynamic GATT-table construction from config</td><td>What an inbound Control Point write <em>means</em> (opcodes)</td></tr>
+            <tr><td>Generic per-characteristic access-callback dispatch</td><td>The 5 <code>ble_gatt_profile_notify_*()</code> wrapper functions app code calls</td></tr>
+            <tr><td>Connection-interval-widening mechanism (generic timer)</td><td>The actual interval numbers (80–100 units, 3s delay) — a product tradeoff</td></tr>
+            <tr><td>Second-connection rejection</td><td>—</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="s8">
+      <h2 class="section-title"><span class="num">08</span>End-to-end: tracing one heartbeat</h2>
+      <p>The single most useful thing to be able to narrate live: what happens, layer by layer, for exactly one heart-rate reading — from the firmware's periodic tick to a number changing on the phone screen.</p>
+      <ol>
+        <li><strong>Firmware, domain:</strong> <code>waveform_tick(&amp;waveform, 1.0f)</code> (a 1-second periodic <code>esp_timer</code> callback, <code>application/sampling.c</code>'s <code>tick()</code>) advances the HR waveform model one step and returns a <code>uint8_t</code> BPM value. Pure math — no BLE knowledge at all.</li>
+        <li><strong>Firmware, application:</strong> <code>tick()</code> wraps it into a <code>heart_rate_reading_t {value, seq}</code> and calls <code>publish_or_buffer()</code> — which, since the state machine is <code>STREAMING</code>, calls <code>ble_gatt_profile_notify_heart_rate(reading)</code> directly (nothing buffered to flush first).</li>
+        <li><strong>Firmware, adapters (product profile):</strong> <code>encode_heart_rate()</code> packs <code>[flags=0][value][seq_lo][seq_hi]</code> into 4 bytes, then calls <code>ble_peripheral_sdk_notify(hr_measurement_handle, buf, 4)</code>.</li>
+        <li><strong>Firmware, adapters (generic SDK):</strong> <code>ble_peripheral_sdk_notify()</code> wraps the bytes in an <code>os_mbuf</code> and calls NimBLE's <code>ble_gatts_notify_custom(s_conn_handle, attr_handle, om)</code> — a real ATT notification goes out over the air, on the Heart Rate Measurement characteristic's handle.</li>
+        <li><strong>Radio hop.</strong> The phone's BLE stack (CoreBluetooth on iOS) had already subscribed to this characteristic's CCCD during connect — it fires a native <code>didUpdateValueForCharacteristic</code> callback.</li>
+        <li><strong>SDK, adapters:</strong> <code>react-native-ble-manager</code>'s native layer surfaces this as the JS-side <code>onDidUpdateValueForCharacteristic</code> global event. <code>BleTransportNative.js</code>'s <code>onCharacteristicValue()</code> filters by <code>peripheralId</code>, maps the characteristic UUID back to <code>CHARACTERISTIC_HEART_RATE (0x01)</code> via <code>normalizeUuid()</code>, synthesizes the one-byte-prefixed frame, and calls <code>protocol.js</code>'s <code>decode()</code>.</li>
+        <li><strong>SDK, adapters → domain:</strong> <code>decodeHeartRate()</code> reads the raw bytes and returns <code>domain/models.js</code>'s <code>heartRateReading(bpm, seq)</code> — a plain, transport-agnostic shape.</li>
+        <li><strong>SDK, application:</strong> <code>WearableClient._handleNotification()</code> receives it, calls <code>_trackSeqGap('heartRate', seq)</code> to compute <code>missedCount</code>, stamps <code>ts: Date.now()</code> (the phone's own arrival time — real BLE notifications carry no device timestamp), and emits the <code>'heartRate'</code> event to any registered listener.</li>
+        <li><strong>App, adapters:</strong> <code>nativeDeviceConnection.js</code>'s <code>client.on('heartRate', ...)</code> handler translates the SDK's shape into <code>companion-core</code>'s generic <code>onReading({ characteristic: 'heart_rate', value: r.bpm, ts: r.ts })</code> callback shape.</li>
+        <li><strong>App, application:</strong> <code>useLiveView.js</code>'s reducer dispatches <code>{ type: 'reading-received', reading }</code>, updating <code>LiveViewState</code>, and also pushes it into the background <code>readingBatcher</code> for periodic backend sync.</li>
+        <li><strong>App, delivery:</strong> <code>LiveScreen.tsx</code> re-renders with the new BPM — the pulse ring's animation duration recomputes from the live value, the sparkline gains a point.</li>
+      </ol>
+      <p>Total layers crossed: <strong>domain → application → adapters (product) → adapters (generic SDK) → radio → adapters (SDK, native) → adapters (SDK protocol) → domain (SDK) → application (SDK) → adapters (app) → application (app) → delivery (app)</strong> — a genuinely long chain, and being able to narrate it without hesitation is the single strongest signal of actually understanding this stack, not just having built it.</p>
+    </section>
+
+    <section id="s9">
+      <h2 class="section-title"><span class="num">09</span>Design decisions, justified</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Decision</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td>Notify (not Indicate) for telemetry</td><td>Indications' mandatory ack adds latency/power that doesn't pay off on data that's naturally lossy — a missed HR sample is irrelevant a second later.</td></tr>
+            <tr><td>Per-characteristic <code>seq</code> counter</td><td>Notify has zero delivery guarantee; a receiver needs a way to detect (not recover from) a gap. <code>missedCount</code> surfaces this honestly instead of pretending reliability.</td></tr>
+            <tr><td>MTU capped at 20 usable bytes in both SDKs</td><td>The real un-negotiated BLE MTU ceiling (23 bytes total, 3-byte ATT header) — enforcing it in software means a payload that wouldn't fit over real BLE can't silently "work" in the mock either.</td></tr>
+            <tr><td>Control Point: one write-capable characteristic, command+response over it</td><td>Mirrors real BLE SIG profiles (Cycling Power) rather than a bespoke multi-characteristic RPC scheme; keeps the rest of the profile's characteristics single-purpose and standards-shaped.</td></tr>
+            <tr><td>Control Point payload is protobuf; every other characteristic stays hand-packed</td><td>Control Point is the one channel that's genuinely variable-shaped and this project's own (no SIG format to violate) — exactly where schema-driven codegen earns its keep. The others are either SIG-mandated formats or fixed 3-8 byte payloads where protobuf's tag overhead is pure loss. Full writeup: §13.</td></tr>
+            <tr><td>Control Point message buffer shrunk to 10 real chars (from 16)</td><td>Protobuf's own per-field tag overhead ate into the 20-byte MTU budget the hand-rolled codec fit under; the final number also had to satisfy GCC's <code>-Wformat-truncation</code> proof for a <code>uint16_t</code>'s worst case, not just the MTU ceiling — see §13's war story.</td></tr>
+            <tr><td>Single connection only, enforced twice (build config + runtime rejection)</td><td>A wearable genuinely only serves one phone at a time; relying on the build-time ceiling alone leaves a silent-overwrite gap if a second connect event ever did arrive.</td></tr>
+            <tr><td>Fast connect-time interval, then a delayed widen request</td><td>Setup (service discovery + 5 CCCD writes) benefits from a short interval; steady-state 1Hz telemetry doesn't need it and pays a real battery cost for it if left tight — this is the actual answer to "won't a fast connection interval drain the battery?"</td></tr>
+            <tr><td><code>retrieveServices()</code> scoped to exactly 3 needed services (native)</td><td>An unfiltered discovery enumerates every service/characteristic/descriptor including standard Generic Access/Attribute — measured at ~5 of a ~7s total connect time on real hardware. Scoping it was the single biggest connect-speed win, unrelated to connection interval.</td></tr>
+            <tr><td>5 <code>startNotification()</code> calls parallelized via <code>Promise.all</code></td><td>Each is its own CCCD write+ack round trip with no ordering dependency between them — awaiting sequentially in a loop serialized 5 round trips for no reason.</td></tr>
+            <tr><td>Device Status read-fallback is fire-and-forget, not awaited in the connect path</td><td>Only needed to correct the status pill (HR/step notifications already flow without it) — making the user wait on it would add a round trip to perceived connect time for a cosmetic fix.</td></tr>
+            <tr><td>Dynamic (heap-built) GATT table in the firmware SDK, not <code>static const</code></td><td>The only way a second product's characteristic set can be expressed by a caller, not baked into the SDK's own compiled source.</td></tr>
+            <tr><td>One generic <code>access_cb</code> dispatched via a context struct in <code>arg</code>, not per-characteristic functions</td><td>Lets the SDK serve an arbitrary characteristic count/shape without knowing about any of them at compile time.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="s10">
+      <h2 class="section-title"><span class="num">10</span>Comparison against a real production reference (Keus)</h2>
+      <p>Before writing <code>ble_peripheral_sdk</code>, the actual reference reviewed was a real, in-production multi-product BLE peripheral stack (Keus's ESP32 firmware) — not designed in a vacuum, and every deviation from it has an explicit reason, per the same discipline this whole project applies elsewhere (docs/08's clean-architecture rules).</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th></th><th>Keus reference</th><th>This project</th><th>Reasoning</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Adopted</strong></td><td>Explicit rejection of a second simultaneous connection (<code>ble_gap_terminate</code>), not just a build-time ceiling</td><td>Same — added to <code>gap_event_handler()</code></td><td>A real gap the original code had: relying only on <code>CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1</code> left a silent-overwrite path if a second CONNECT event ever did arrive.</td></tr>
+            <tr><td><strong>Adopted</strong></td><td>Logging real negotiated connection params via <code>ble_gap_conn_find()</code> (interval/latency/timeout/security state), not a bare status code</td><td>Same — <code>log_conn_desc()</code></td><td>Without this, the connection-interval-widening feature had no way to confirm it actually took effect short of a packet capture.</td></tr>
+            <tr><td><strong>Not adopted</strong></td><td>A fixed, generic two-characteristic "pipe" (Request=write+read, Response=notify+read) with all real protocol semantics pushed into a transport-agnostic message-handler layer above GATT (also rides over UART)</td><td>A real, standards-aware GATT profile: 5 distinct characteristics, 2 of them SIG-standard, with meaningful individual properties</td><td>Keus's pattern is the right reuse strategy for a multi-product line where nobody expects a generic scanner to recognize the device. Adopting it here would throw away exactly what this project's own brief weights heavily — a genuine GATT profile design, not an opaque byte pipe.</td></tr>
+            <tr><td><strong>Not adopted</strong></td><td>Central-role scaffolding (scan/connect-to-a-remote-peripheral)</td><td>Peripheral-role only</td><td>This firmware never plays the central role — zero current consumer for that code.</td></tr>
+            <tr><td><strong>Not adopted</strong></td><td>Extended advertising with manufacturer-specific data, TX-power/pathloss reporting, Secure Connections pairing (<code>sm_mitm=1, sm_sc=1</code>)</td><td>Legacy undirected advertising, no pairing/bonding</td><td>Genuine production needs of a real deployed multi-product line — none of which a single, close-range demo device shares. A disclosed scope gap, not an oversight.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout win">
+        <h4>If asked "why didn't you just copy Keus's design wholesale?"</h4>
+        <p>"Because Keus's generic message-pipe pattern is the right call for a company shipping many different product lines behind one BLE SDK — but this assignment specifically weights a real, standards-aware GATT profile as an evaluation criterion. Copying that pattern here would have been reuse for its own sake, at the cost of exactly what's being assessed. I adopted the two things that were genuinely better regardless of context — explicit connection rejection and real parameter logging — and left out everything that was a strategy fit for their scale, not mine."</p>
+      </div>
+    </section>
+
+    <section id="s11">
+      <h2 class="section-title"><span class="num">11</span>War stories — real bugs found chasing this onto hardware</h2>
+      <p>These are the strongest interview material in this whole stack: genuine bugs, root-caused with real evidence (serial logs, crash reports, native source reading), not hypotheticals.</p>
+
+      <div class="callout bug">
+        <h4>Bug — Control Point writes silently never arrived</h4>
+        <p><strong>Symptom:</strong> tapping Workout/Rest/Sleep failed with "no response to setActivityMode within 3000ms." <strong>Root cause:</strong> the Control Point characteristic declared only <code>BLE_GATT_CHR_F_WRITE</code> (with-response), but <code>BleTransportNative.js</code> calls <code>writeWithoutResponse()</code>. iOS CoreBluetooth enforces a characteristic's advertised write-type support <em>client-side</em> — a without-response write against a characteristic that never declared that property silently never reaches the wire at all; not a decode bug, not a missing response, the write itself never left the phone. <strong>Fix:</strong> add <code>BLE_GATT_CHR_F_WRITE_NO_RSP</code> alongside the existing flag.</p>
+      </div>
+
+      <div class="callout bug">
+        <h4>Bug — Hermes has no <code>TextDecoder</code></h4>
+        <p><strong>Symptom:</strong> after the write-flag fix, the mode change worked on the real hardware (confirmed via HR/step behavior changing) but the app still showed a "failed" error. <strong>Root cause:</strong> <code>decodeControlResponse()</code> used <code>new TextDecoder('utf-8').decode(...)</code> — works fine under Node (this file's own test suite) and in a browser (companion-app), but Hermes (React Native's JS engine) has no built-in <code>TextDecoder</code> at all, throwing <code>Property 'TextDecoder' doesn't exist</code> the moment a real response reached it on-device. <strong>Fix:</strong> a small hand-rolled, full multi-byte UTF-8 <code>decodeUtf8()</code>, avoiding a polyfill dependency for a handful of short diagnostic strings.</p>
+        <p><strong>Superseded 2026-07-31:</strong> this hand-rolled <code>decodeUtf8()</code> no longer exists — the protobuf migration (§13) replaced <code>decodeControlResponse()</code> entirely with protobufjs's own decode, which does its own internal UTF-8 handling. That did <em>not</em> make this bug class extinct, though — see the next entry.</p>
+      </div>
+
+      <div class="callout bug">
+        <h4>Bug — the exact same Hermes gap recurred inside protobufjs itself, caught before shipping this time</h4>
+        <p><strong>Symptom:</strong> none yet — found by reading <code>protobufjs</code>'s source (<code>src/util/utf8.js</code>) before ever running the app, specifically because the previous Hermes/<code>TextDecoder</code> bug made this worth checking. <strong>Root cause:</strong> that file unconditionally runs <code>new TextDecoder("utf-8", {...})</code> at <em>module load time</em> — not lazily, no feature-detection — so importing <code>control.pb.js</code> (which every SDK consumer does transitively) would throw a <code>ReferenceError</code> on Hermes before the app's UI ever rendered, not just when a Control Point response arrived like the first time. Ironically <em>worse</em> than the bug it replaced: that one only broke on first real response; this one would have broken app launch entirely. <strong>Fix:</strong> a small <code>global.TextDecoder</code> polyfill in <code>companion-app-native/index.js</code>, reusing the exact byte-decoding logic already validated in the original hand-rolled <code>decodeUtf8()</code> — protobufjs only ever actually <em>calls</em> <code>.decode()</code> for strings ≥64 bytes (its own <code>TEXT_DECODER_MIN_LENGTH</code>), and every real message here is under 11 bytes, so the polyfill exists purely to satisfy construction, not to be exercised.</p>
+      </div>
+
+      <div class="callout bug">
+        <h4>Bug — protobuf's own overhead broke this project's stated MTU ceiling, caught by a compiler warning</h4>
+        <p><strong>Symptom:</strong> a straightforward first pass at <code>proto/control.options</code> (message max_size matching the old hand-rolled codec's 16 chars) built fine in isolation, but <code>idf.py build</code> failed with <code>-Werror=format-truncation</code> on <code>sampling.c</code>'s <code>snprintf(result.message, ..., "flushed=%u", flushed)</code>. <strong>Root cause, a genuine two-constraint conflict, not a typo:</strong> nanopb's own computed <code>wearable_control_ControlResponse_size</code> (opcode-as-varint + success-as-varint + message-as-tag+len+content) landed at 21-25 bytes for a 16-char message budget — over this project's 20-byte MTU ceiling, since protobuf's per-field tags cost real bytes a hand-packed layout never spent. Shrinking the message buffer to fit the MTU then broke the <em>other</em> direction: GCC's <code>-Wformat-truncation</code> has to prove a <code>uint16_t</code> (worst case 65535, 5 digits) can't overflow the buffer, and "flushed=" (8 chars) + 5 digits + null needed 14 bytes — more than the MTU-safe budget allowed. <strong>Fix:</strong> shortened the label ("sync=", 5 chars) rather than either constraint — 5 + 5 digits + null = 11 fits both the 20-byte wire ceiling <em>and</em> GCC's worst-case proof simultaneously, verified against nanopb's own generated size macro, not hand-derived. A real, demonstrable example of protobuf's abstraction cost being a genuine engineering tradeoff, not a marketing-only upgrade.</p>
+      </div>
+
+      <div class="callout bug">
+        <h4>Bug (self-inflicted, caught before shipping) — protobuf broke the mock demo path</h4>
+        <p><strong>Symptom:</strong> none observed live — found by tracing the dependency graph after finishing the firmware+SDK protobuf migration, before declaring it done. <strong>Root cause:</strong> <code>protocol.js</code>'s Control Point encode functions are <em>shared</em> across all three <code>Transport</code> implementations, including <code>MockTransport.js</code> — switching them to emit protobuf bytes meant the mock/demo path (<code>companion-app</code> web + <code>firmware-simulator</code>, Python) would now send protobuf-encoded writes to a Python <code>gatt_codec.py</code> that still expected the old hand-rolled <code>[opcode][params]</code> layout. Silent, total breakage of Activity-mode buttons and speed control in the mock demo, with zero test coverage catching it (the JS-side tests only ever exercised the JS side; the Python side's own tests only ever exercised the old format against itself). <strong>Fix:</strong> extended the Python simulator with a <em>third</em> independent implementation of <code>proto/control.proto</code> (the standard <code>protobuf</code> package's generated <code>control_pb2.py</code>), matching nanopb/C and protobufjs/JS — then verified for real via the SDK's own <code>standalone-demo.js</code> against a live simulator process, not just unit tests, confirming an actual <code>setPlaybackSpeed(10x)</code> round trip (visible in the streamed heart-rate ticks accelerating) before considering this done.</p>
+      </div>
+
+      <div class="callout bug">
+        <h4>Bug — Device Status notification silently dropped on every connect</h4>
+        <p><strong>Symptom:</strong> the connection-status pill stuck on "Connecting…" even once HR/steps were visibly streaming. <strong>Root cause:</strong> the firmware fires the STREAMING device-status notification exactly once, synchronously, on <code>BLE_GAP_EVENT_CONNECT</code> — before the phone has had any chance to enable that characteristic's CCCD, so NimBLE silently drops it (no error on either side). <strong>Fix, two-part:</strong> the app added a one-time <em>read</em> of that characteristic right after subscribing — which then surfaced a second bug: the characteristic was declared NOTIFY-only, so the read was rejected outright ("Reading is not permitted"). Added <code>BLE_GATT_CHR_F_READ</code> alongside NOTIFY, confirmed via a fresh serial boot log before retrying live.</p>
+      </div>
+
+      <div class="callout bug">
+        <h4>Bug — iOS returns short-form UUIDs for SIG-standard characteristics only</h4>
+        <p><strong>Symptom:</strong> Heart Rate and Battery notifications arrived from the firmware (confirmed via the ESP32's own serial log — steady notify calls) but never updated the UI, while Step Count worked fine. <strong>Root cause:</strong> found by reading <code>react-native-ble-manager</code>'s iOS native source directly — CoreBluetooth's <code>CBUUID.uuidString</code> returns the <strong>short 4-hex-char form</strong> for SIG-assigned 16-bit UUIDs (Heart Rate Measurement <code>0x2A37</code> comes back as literally <code>"2a37"</code>) but the <strong>full 128-bit form</strong> for custom/vendor UUIDs — exactly why the two standard characteristics failed a naive UUID lookup while the two vendor ones matched fine. Android's equivalent always returns full-form regardless — an iOS-only quirk. <strong>Fix:</strong> <code>normalizeUuid()</code> expands any 4-char UUID via the standard Bluetooth Base UUID substitution before lookup.</p>
+      </div>
+
+      <div class="callout bug">
+        <h4>Bug — a whole BLE library swap: react-native-ble-plx's events never arrived</h4>
+        <p><strong>Symptom:</strong> promise-based calls (<code>state()</code>) worked fine on a real iPhone, but every event — state changes, scan results, and by extension every characteristic notification — silently never arrived, across a bridge warm-up workaround, promise-based polling, and a scan-retry loop. <strong>Root cause:</strong> confirmed via the library's own source — no <code>codegenConfig</code> at all, meaning it relies entirely on a legacy <code>RCTEventEmitter</code> pattern structurally incompatible with this app's React Native Bridgeless architecture (the only mode on iOS since ~RN 0.76, no opt-out). <strong>Fix:</strong> migrated to <code>react-native-ble-manager</code>, a genuine TurboModule (<code>codegenConfig: {name: "BleManagerSpec"}</code>) — the real fix, not a workaround, confirmed by real codegen output appearing after <code>pod install</code>.</p>
+      </div>
+
+      <div class="callout bug">
+        <h4>Bug — a crash from a stale library-version assumption</h4>
+        <p><strong>Symptom:</strong> <code>SIGABRT</code>, <code>NSInvalidArgumentException: unrecognized selector sent to instance</code>, on the very first Connect tap after the library swap. <strong>Root cause:</strong> <code>scan()</code>'s real signature in the installed version takes a single options object (<code>{serviceUUIDs, seconds, allowDuplicates}</code>), not the three positional arguments assumed from stale documentation — the mismatch reached all the way into the native Swift layer before throwing. <strong>Fix:</strong> read the actual installed <code>node_modules/react-native-ble-manager/src/index.ts</code> and corrected every call against its real signature.</p>
+      </div>
+
+      <div class="callout win">
+        <h4>Not a bug — a Fast-Refresh false alarm, correctly distinguished with evidence</h4>
+        <p>After the firmware SDK refactor, a "failed to connect" report turned out to be benign: editing <code>App.tsx</code> to briefly re-enable a debug overlay forced the whole module to re-execute via Fast Refresh, recreating the module-scope <code>deviceConnection</code> object with a new identity — which <code>useLiveView</code>'s effect dependency array picked up as a real change, tearing down and auto-re-running the connection. A 45-second background serial capture showed the exact disconnect→reconnect→resubscribe sequence, confirming this was the diagnostic process itself causing the symptom, not a regression.</p>
+      </div>
+    </section>
+
+    <section id="s13">
+      <h2 class="section-title"><span class="num">13</span>Protobuf for Control Point — why, how, and what would be different</h2>
+      <p><strong>Added 2026-07-31</strong>, directly from the interviewer's ask: define a real protobuf schema, use it for real, and understand where it fits. The honest starting confusion was real too — "where do protobufs sit, the app SDK or the firmware SDK?" — and the answer is neither exclusively: protobuf is a <em>wire-serialization format</em>, so it replaces what the hand-rolled codec already did on <strong>both</strong> sides, in the same <code>adapters/</code> layer that codec already lived in.</p>
+
+      <h3 class="subsection-title">Why protobuf, and why only Control Point</h3>
+      <p>Three other characteristics (Heart Rate, Battery, Step Count, Device Status) stayed exactly as they were — hand-packed binary, unchanged. That's a deliberate scope call, not an oversight:</p>
+      <ul>
+        <li><strong>Heart Rate and Battery are BLE-SIG-standard characteristics</strong> (<code>0x2A37</code>/<code>0x2A19</code>) with SIG-mandated byte formats. Wrapping them in protobuf would mean a real BLE-SIG-compliant central (even a stock phone health app) could no longer parse them without custom code — directly undoing the reason those two reuse standard services in the first place (§2).</li>
+        <li><strong>Step Count and Device Status are tiny, fixed 3-8 byte payloads</strong> that never change shape. Protobuf's per-field tag/length overhead on a payload that small is pure cost with no offsetting benefit — there's no evolving schema to protect, no variants to distinguish.</li>
+        <li><strong>Control Point is different in kind</strong>: it's this project's own custom channel (no SIG format to violate), and it's already variable-shaped per command — a float, a string, a byte enum, or nothing at all, depending which of four commands is being sent. That's exactly the shape protobuf's <code>oneof</code> was built to express safely.</li>
+      </ul>
+
+      <h3 class="subsection-title">How it actually helps — concretely, not abstractly</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Without protobuf (the old hand-rolled codec)</th><th>With protobuf (now)</th></tr></thead>
+          <tbody>
+            <tr><td>The wire format existed only as a <em>prose description</em> (docs/03 §4.5) plus two hand-written encoders that had to agree byte-for-byte by human discipline alone.</td><td>The wire format is <code>proto/control.proto</code> — one file, machine-parseable, that <em>generates</em> the C, JS, and Python code, rather than describing what a human should copy.</td></tr>
+            <tr><td>Adding a new command meant manually computing byte offsets in <strong>three independent files</strong> (Python, C, JS) and hoping none of them drifted — a single off-by-one in any one language silently corrupts every message after it.</td><td>Adding a new command means adding one <code>message</code> + one <code>oneof</code> line to the schema, then regenerating. No offset math, in any language, ever.</td></tr>
+            <tr><td>A malformed/truncated write had to be caught by hand-written bounds checks (<code>if len(params) &lt; FLOAT_SIZE: raise ...</code>) — easy to get subtly wrong, and each language wrote its own version of the same check.</td><td>Malformed bytes fail inside the protobuf runtime itself (<code>pb_decode</code>/<code>ParseFromString</code>/protobufjs's <code>decode()</code>) — one real validator per language, not a hand-audited one.</td></tr>
+            <tr><td>The "opcode" was a bare, undocumented integer a reader had to cross-reference against a table to understand.</td><td>The <code>oneof</code>'s field name (<code>setPlaybackSpeed</code>, <code>setActivityMode</code>, ...) <em>is</em> the meaning — self-documenting at the type level, in every generated language.</td></tr>
+            <tr><td>No structural way to tell "the sender forgot to set a required param" from "the param is legitimately zero."</td><td>A oneof can only have one variant active — nothing to send is structurally distinguishable from something with a zero value, by construction.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="subsection-title">What would be different without it — the honest cost side too</h3>
+      <p>This isn't a one-sided upgrade, and being able to say so is worth more in an interview than reciting only the benefits:</p>
+      <ul>
+        <li><strong>Wire size got measurably worse, not better.</strong> The old hand-rolled <code>ControlResponse</code> fit a 16-character message in 19 bytes; the protobuf version's own per-field tags forced the message budget down to 10 characters just to stay under the same 20-byte MTU ceiling — a real, demonstrable regression in information density (§11's byte-budget war story has the exact math). Protobuf is not automatically smaller; hand-packed binary genuinely wins on raw size for tiny, fixed-shape payloads.</li>
+        <li><strong>Three new toolchain dependencies</strong> where there were none: <code>protoc</code> (host-installed), <code>nanopb</code>'s generator (Python, for the C target), <code>protobufjs-cli</code>'s <code>pbjs</code> (for the JS target) — none needed when the codec was hand-rolled Python/C/JS with no shared build step.
+        <li><strong>A real runtime dependency added to the embedded firmware</strong> (<code>components/nanopb/</code>, ~2,600 lines of C) and to the JS bundle (<code>protobufjs</code>) — both genuinely small, but not zero, unlike the hand-rolled version's footprint.</li>
+        <li><strong>A new, non-obvious cross-platform gap surfaced</strong>: protobufjs's own UTF-8 helper unconditionally constructs a <code>TextDecoder</code> at module load, reintroducing the exact Hermes gap the original hand-rolled codec had already been fixed for once (§11) — protobuf didn't eliminate this bug class, it relocated it into a dependency instead of this project's own code, which is arguably worse for debuggability the first time it's hit.</li>
+      </ul>
+      <div class="callout win">
+        <h4>The balanced answer, if asked "was protobuf worth it here?"</h4>
+        <p>"For Control Point specifically, yes — it turns a channel that's genuinely variable-shaped and will keep growing (more commands over time) from three hand-synchronized byte layouts into one generated schema, with real validation instead of hand-written bounds checks. But it's not free: the wire got measurably bigger for the same content, it added three points of toolchain, and it reintroduced a Hermes compatibility gap I'd already fixed once. I wouldn't apply it to Heart Rate or Battery — those are either SIG-mandated or too small and fixed-shape to benefit, and the overhead there would be pure cost."</p>
+      </div>
+
+      <h3 class="subsection-title">Where the pieces actually live</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Artifact</th><th>Location</th><th>Role</th></tr></thead>
+          <tbody>
+            <tr><td><code>control.proto</code></td><td><code>proto/</code> (new, repo root — above both SDKs)</td><td>The one shared schema — the machine-readable version of what docs/03 §4.5 used to describe in prose.</td></tr>
+            <tr><td><code>control.pb.h</code> / <code>.c</code></td><td><code>firmware-esp32/main/adapters/</code> (generated, committed)</td><td>nanopb-generated C bindings, consumed by <code>ble_gatt_profile.c</code> — product-specific adapter code, same layer the old hand-rolled encoders lived in.</td></tr>
+            <tr><td><code>components/nanopb/</code></td><td><code>firmware-esp32/components/</code> (vendored runtime, not generated)</td><td>nanopb's small, no-heap-allocation C runtime (<code>pb_encode.c</code>/<code>pb_decode.c</code>/<code>pb_common.c</code>) — genuinely generic, would be reused by any nanopb-based ESP-IDF component.</td></tr>
+            <tr><td><code>control.pb.js</code></td><td><code>sdk/src/adapters/</code> (generated, committed)</td><td>protobufjs-generated (<code>pbjs -t static-module -w esm</code>) JS bindings, consumed by <code>protocol.js</code>.</td></tr>
+            <tr><td><code>control_pb2.py</code></td><td><code>firmware-simulator/adapters/</code> (generated, committed)</td><td>Standard <code>protobuf</code> package Python bindings, consumed by <code>gatt_codec.py</code> — the third independent implementation, needed because <code>MockTransport.js</code> shares <code>protocol.js</code>'s encoder with the real-BLE transports.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Nothing lives in <em>either</em> BLE SDK's core exclusively — <code>ble_peripheral_sdk</code> (the generic firmware component, §7) still has zero knowledge that Control Point uses protobuf at all, and the client SDK's <code>WearableClient</code>/<code>Transport</code> port (§6) are equally unaware. Both SDKs' actual architecture — the reusable, protocol-agnostic layers — is exactly as unaffected by this migration as clean architecture promises: only the <code>adapters/</code> file that already owned wire-format knowledge had to change, in three languages, once each.</p>
+    </section>
+
+    <section id="s14">
+      <h2 class="section-title"><span class="num">14</span>Likely interview Q&amp;A</h2>
+      <p>Click to expand a rehearsed answer. These are drawn directly from the sections above — nothing here should require re-deriving under pressure.</p>
+
+      <details class="qa">
+        <summary>Why did you build two separate BLE SDKs instead of one shared codebase?</summary>
+        <div class="qa-body"><p>Because a phone (JS) and an ESP32 (C) don't share a runtime — there's no language both can run, so "shared code" isn't actually an option between them. What they share is a documented wire spec (<code>docs/03</code> §4: same UUIDs, same byte layouts, same opcodes), implemented independently on each side — exactly how a real product's phone-SDK team and firmware team work, agreeing on a spec, not a codebase. See §1.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>Walk me through what happens from a sensor tick to a number on the phone screen.</summary>
+        <div class="qa-body"><p>See §8's full 11-step trace: domain tick → application publish-or-buffer → adapter encode → generic SDK notify call → radio → native adapter decode → SDK domain shape → WearableClient seq-tracking/event emit → app adapter translation → app reducer → UI re-render. Be ready to name the actual function at each hop, not just the layer.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>Why Notify instead of Indicate for heart rate?</summary>
+        <div class="qa-body"><p>Indications require a client ack per message — that round trip costs latency and power that doesn't pay for itself on data that's naturally lossy anyway (a missed HR sample a second before the next one is irrelevant). Notify is fire-and-forget; the sequence-number scheme (§2/§6) exists specifically to make that lossiness observable rather than silently pretending delivery is guaranteed.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>How do you know a BLE notification wasn't dropped?</summary>
+        <div class="qa-body"><p>You don't recover it — Notify has no delivery guarantee, full stop. What you can do is detect a gap: every characteristic carries its own monotonic <code>seq</code> (u16, wraps at 65536), and <code>WearableClient._trackSeqGap()</code> computes <code>missedCount</code> per reading-type independently, surfaced on every emitted event. That's the honest answer — not "we don't drop packets."</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>You said connection speed improved without lowering the connection interval — what actually changed?</summary>
+        <div class="qa-body"><p>Two unrelated fixes, neither touching the interval: (1) scoping <code>retrieveServices()</code> to only the 3 services this app needs instead of an unfiltered discovery — measured at ~5 of a ~7s connect time on real hardware, since unfiltered discovery enumerates every standard Generic Access/Attribute service too; (2) parallelizing the 5 <code>startNotification()</code> CCCD-subscribe calls via <code>Promise.all</code> instead of awaiting them one at a time in a loop. Connection interval is a completely separate, deliberate mechanism (§9) — fast at connect time (whatever the central proposes), explicitly widened 3 seconds later once setup traffic is done, trading nothing against the speed fix.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>Doesn't a fast connection interval drain the battery?</summary>
+        <div class="qa-body"><p>Only if it stays fast for the whole connection — which it doesn't here. The firmware requests a widen (80–100 units, ~100–125ms) 3 seconds after connect, once initial GATT setup traffic has settled, via <code>ble_gap_update_params()</code>. The actual negotiated result is logged on <code>BLE_GAP_EVENT_CONN_UPDATE</code>, not just assumed — it's a request, the central can counter-propose.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>How does the firmware handle only ever wanting one connection?</summary>
+        <div class="qa-body"><p>Two independent layers, deliberately redundant: the build-time <code>CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1</code> Kconfig ceiling, plus an explicit runtime check in the GAP event handler that calls <code>ble_gap_terminate(new_handle, BLE_ERR_CONN_LIMIT)</code> if a connect event ever fires while already connected — adopted from reviewing a real production reference (Keus) that had this and our original code didn't.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>What's actually reusable in your firmware BLE SDK — could a second product use it?</summary>
+        <div class="qa-body"><p>Yes, structurally, not just in theory: it's a real ESP-IDF component (a build-system sibling of <code>main/</code>, not just a folder split), with a config-driven public API — hand it a device name and a list of services/characteristics with UUIDs, properties, and read/write callbacks, and <code>ble_peripheral_sdk_init()</code> builds the entire NimBLE GATT table dynamically at runtime and wires one generic access-callback dispatcher for all of them. A second product would replace only <code>ble_gatt_profile.c</code> — the UUIDs, byte layouts, and opcode meanings — while linking the SDK component completely unmodified. See §7.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>Why build a GATT table dynamically instead of the standard static const pattern?</summary>
+        <div class="qa-body"><p>A compile-time <code>static const struct ble_gatt_svc_def[]</code> — the pattern every NimBLE example uses, and this project's own pre-refactor code — bakes one product's characteristic set into the SDK's own source. That's fine for a single product, useless for a reusable library: a second product's characteristic set literally can't be expressed inside someone else's compiled file. Building it at init time from caller-supplied config is the only way to make the component actually reusable. It's heap-allocated and deliberately never freed, since NimBLE keeps live pointers into it for the whole program's lifetime — same requirement a static table has, just satisfied differently.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>Why didn't you just adopt Keus's generic message-pipe GATT design wholesale?</summary>
+        <div class="qa-body"><p>Because it optimizes for a different problem than this assignment's. Keus's two-characteristic pipe (Request/Response, all real semantics in a message-handler layer above GATT) is the right call for a company shipping many product lines behind one BLE SDK, where nobody expects a generic scanner to recognize the device. This assignment specifically weights a real, standards-aware GATT profile with meaningful per-characteristic properties as an evaluation criterion — collapsing that into an opaque pipe would throw away exactly what's being assessed. I adopted the two improvements that were unconditionally better (explicit connection rejection, real parameter logging) and left out what was a fit for their scale, not this project's brief. See §10.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>What's the difference between the SDK's characteristic-ID framing byte and how real BLE actually identifies a characteristic?</summary>
+        <div class="qa-body"><p>Real BLE never sends a characteristic-ID byte — the ATT protocol already tells a central which characteristic fired, via the subscription/handle itself. That framing byte is an artifact of <code>MockTransport.js</code> multiplexing every characteristic over a single WebSocket during simulation. Both real-BLE transports synthesize the same byte on receipt (and strip it on send) purely so they can reuse <code>protocol.js</code>'s <code>decode()</code>/<code>encode()</code> unchanged — the framing is a mock-transport compatibility shim, not a real wire feature. See §3.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>Tell me about a real bug you found only once you had actual hardware.</summary>
+        <div class="qa-body"><p>Several genuine candidates in §11 — the strongest is probably the iOS short-form-UUID quirk: Heart Rate and Battery silently failed a UUID lookup while Step Count worked, because CoreBluetooth returns the short 4-character form for BLE-SIG-standard UUIDs but the full 128-bit form for custom ones — found by reading the native library's actual Swift source, not by guessing. A close second: the whole react-native-ble-plx → react-native-ble-manager library migration, root-caused via the first library's missing <code>codegenConfig</code> against RN's Bridgeless architecture.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>How do you test any of this without real hardware?</summary>
+        <div class="qa-body"><p><code>MockTransport.js</code> implements the exact same <code>Transport</code> port over a WebSocket to the Python firmware simulator, so <code>WearableClient</code>, the reducer, and the UI are all fully exercised in CI/local dev with zero radio involved — 36 SDK tests, all passing against the mock. Real hardware (Web Bluetooth, native) is explicitly flagged as needing separate live verification precisely because a mock can't catch protocol-adjacent-but-real issues like GATT write-type enforcement or platform UUID quirks — which is exactly what §11's bugs were.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>Where do protobufs actually sit in this project — the app SDK or the firmware SDK?</summary>
+        <div class="qa-body"><p>Neither exclusively — protobuf is a wire-serialization format, so it plugs into the exact same <code>adapters/</code> layer the old hand-rolled codec already occupied, on every side independently: <code>ble_gatt_profile.c</code> (firmware, via nanopb), <code>protocol.js</code> (SDK, via protobufjs), and <code>gatt_codec.py</code> (the mock simulator, via the standard <code>protobuf</code> package). The schema itself, <code>proto/control.proto</code>, lives at the repo root, above all three — it's a shared spec artifact, not part of either SDK's own source. See §13.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>Why did you only use protobuf for one characteristic instead of the whole profile?</summary>
+        <div class="qa-body"><p>Heart Rate and Battery are BLE-SIG-standard characteristics with SIG-mandated byte formats — wrapping them in protobuf would break the "any generic BLE central can read these with zero custom parsing" property this project deliberately relies on. Step Count and Device Status are tiny, fixed-shape payloads (3-8 bytes) where protobuf's per-field tag overhead is pure cost with nothing to offset it. Control Point is different in kind: it's this project's own custom channel, already variable-shaped per command (a float, a string, a byte enum, or nothing), which is exactly what protobuf's <code>oneof</code> is built to express safely. Applying protobuf everywhere would have been reaching for a hammer, not matching the tool to the problem.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>What would actually be different if you'd kept the hand-rolled codec?</summary>
+        <div class="qa-body"><p>Smaller wire size, genuinely — the old <code>ControlResponse</code> fit a 16-character message in 19 bytes; the protobuf version needed the message shrunk to 10 characters to stay under the same 20-byte MTU ceiling, since protobuf's own field tags cost real bytes a hand-packed layout never spent. No new toolchain (<code>protoc</code>, nanopb's generator, <code>pbjs</code>) and no new runtime dependencies (nanopb's C runtime, protobufjs). But: adding a new command would mean manually recomputing byte offsets in three independently-hand-written files, with no compiler or runtime catching a subtle drift between them; a malformed write would be caught only by however carefully someone wrote each language's own bounds-checking; and the "opcode" would stay a bare integer needing a lookup table to mean anything, instead of a self-documenting oneof field name in every generated language. Full comparison table in §13.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>Did adopting protobuf just work, or did it force any real design changes?</summary>
+        <div class="qa-body"><p>It forced a genuine, two-constraint conflict, not a smooth drop-in: nanopb's own computed <code>ControlResponse</code> size came out over this project's 20-byte MTU ceiling at the old 16-character message budget, because protobuf's per-field tags eat into that budget in a way hand-packed bytes don't. Shrinking the buffer to fit then broke the <em>other</em> direction — GCC's <code>-Wformat-truncation</code> couldn't prove a <code>uint16_t</code>-backed message (<code>"flushed=%u"</code>) was safe against its full 5-digit worst case within the smaller buffer. The fix was shortening the label itself ("sync=", not "flushed="), which satisfied both constraints at once — verified against nanopb's own generated size macro, not assumed. I'd flag this proactively in an interview rather than wait to be asked: it's a genuine example of an abstraction having a real, non-hand-wavy cost, and solving it with actual byte-math rather than suppressing the compiler warning.</p></div>
+      </details>
+
+      <details class="qa">
+        <summary>What actually broke when you introduced protobuf, and how did you catch it?</summary>
+        <div class="qa-body"><p>Two things, both caught before they ever reached a live demo or the interviewer. First: <code>protobufjs</code>'s own UTF-8 helper unconditionally constructs a <code>TextDecoder</code> at module load — the same Hermes gap already fixed once in this project's own hand-rolled decoder, now reintroduced by a dependency, and actually worse (it would have broken app launch entirely, not just the first Control Point response). Found by reading protobufjs's source before running the app, not from a crash. Second, a real regression I caused: <code>protocol.js</code>'s Control Point encoders are shared by all three <code>Transport</code>s, including <code>MockTransport</code> — so switching them to protobuf silently broke the mock/demo path against the Python simulator's still-hand-rolled decoder, with zero test coverage catching it since each side's tests only ever exercised itself. Fixed by giving the Python simulator its own, third independent implementation of the same schema, then verifying a real <code>setPlaybackSpeed</code> round trip live against a running simulator process before calling it done.</p></div>
+      </details>
+    </section>
+
+    <footer class="doc-footer">
+      Smart Wearables Platform — BLE SDK Deep Dive. Written 2026-07-31 for interview prep; updated the same day to cover the <code>proto/control.proto</code> protobuf migration (§13). Cross-references: <code>proto/control.proto</code> (the shared schema itself), <code>docs/03_Technical_PRD_Firmware_Simulator.md</code> §4/§9 (protocol spec, firmware port), <code>docs/09_Block_Diagrams.html</code> §2/§8/§9 (simulator, SDK, and firmware internal diagrams), <code>docs/12_Technical_PRD_SDK.md</code> (SDK PRD), <code>docs/00_Journey_Log.md</code> (full narrative history).
+    </footer>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+  (function () {
+    if (!window.mermaid) return;
+    mermaid.initialize({ startOnLoad: false, securityLevel: 'loose', theme: 'base' });
+    mermaid.run({ querySelector: 'pre.mermaid' }).then(function () {
+      document.querySelectorAll('.mermaid-card svg').forEach(function (svg) {
+        var vb = svg.viewBox && svg.viewBox.baseVal;
+        if (vb && vb.width && vb.height) {
+          svg.setAttribute('width', vb.width);
+          svg.setAttribute('height', vb.height);
+          svg.style.maxWidth = 'none';
+        }
+      });
+    });
+  })();
+</script>
+<script>
+  (function () {
+    var toggle = document.getElementById('nav-toggle');
+    var sidebar = document.getElementById('toc-sidebar');
+    if (toggle && sidebar) {
+      toggle.addEventListener('click', function () {
+        var open = sidebar.classList.toggle('open');
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      sidebar.querySelectorAll('a').forEach(function (a) {
+        a.addEventListener('click', function () { sidebar.classList.remove('open'); });
+      });
+    }
+
+    var links = Array.prototype.slice.call(document.querySelectorAll('.toc a'));
+    var sections = links
+      .map(function (a) { return document.querySelector(a.getAttribute('href')); })
+      .filter(Boolean);
+
+    if ('IntersectionObserver' in window && sections.length) {
+      var observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          var id = entry.target.id;
+          links.forEach(function (a) {
+            a.classList.toggle('active', a.getAttribute('href') === '#' + id);
+          });
+        });
+      }, { rootMargin: '-15% 0px -70% 0px', threshold: 0 });
+      sections.forEach(function (s) { observer.observe(s); });
+    }
+  })();
+</script>
+</body>
+</html>

@@ -62,17 +62,21 @@ class MockBleReadingsSink:
     async def _handle_inbound(self, websocket, use_case: ConnectionEvents, message) -> None:
         if not isinstance(message, (bytes, bytearray)) or len(message) < 1:
             return
-        characteristic_id, opcode_and_params = message[0], message[1:]
+        characteristic_id, protobuf_payload = message[0], message[1:]
         if characteristic_id != gatt_codec.CHARACTERISTIC_CONTROL_POINT:
             return  # only the Control Point accepts writes
 
         try:
-            command = gatt_codec.decode_control_write(opcode_and_params)
+            # decode_control_write now returns (opcode, command), not just
+            # command — the wire no longer starts with a raw opcode byte
+            # this function could read off itself (protobuf.proto), so
+            # the opcode has to come back from the decoder, which is the
+            # only thing that actually parsed which oneof field was set.
+            opcode, command = gatt_codec.decode_control_write(protobuf_payload)
         except gatt_codec.MalformedControlWriteError as exc:
             logger.warning("malformed control write: %s", exc)
             return
 
-        opcode = opcode_and_params[0]
         result = await use_case.handle_control(command)
         response = gatt_codec.encode_control_response(opcode, result)
         try:

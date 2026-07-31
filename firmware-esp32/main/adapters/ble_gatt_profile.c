@@ -10,6 +10,17 @@
  *       -> Step Count      (...002)  Notify
  *       -> Device Status   (...003)  Read, Notify
  *       -> Control Point   (...004)  Write, Write Without Response, Notify
+ *
+ * Control Point's wire format is protobuf (proto/control.proto,
+ * generated into control.pb.h/.c via nanopb — components/nanopb/ is the
+ * generic runtime, control.pb.* here is the generated, product-specific
+ * schema code), added 2026-07-31 in response to the interviewer's
+ * protobuf ask. Heart Rate/Battery/Step Count/Device Status deliberately
+ * stay in their original hand-packed/BLE-SIG format — see
+ * proto/control.proto's header comment for why only Control Point moved,
+ * and docs/15_BLE_SDK_Deep_Dive.html for the full writeup, including the
+ * real MTU-budget tradeoff protobuf's per-field tag overhead forced
+ * (domain/control.h's CONTROL_RESULT_MESSAGE_MAX).
  */
 #include "adapters/ble_gatt_profile.h"
 
@@ -20,6 +31,10 @@
 #include "host/ble_uuid.h"
 
 #include "ble_peripheral_sdk.h"
+
+#include "control.pb.h"
+#include "pb_decode.h"
+#include "pb_encode.h"
 
 static const char *TAG = "ble_gatt_profile";
 
@@ -143,23 +158,34 @@ static void encode_device_status(const device_status_reading_t *r, uint8_t *out,
     *len = 3;
 }
 
-/* Control Point response: [opcode][result_code][msg_len][msg_bytes] —
- * mirrors gatt_codec.py's encode_control_response exactly. No
- * truncation: control_result_t.message is bounded at the struct level
- * (domain/control.h) so it always fits the 20-byte MTU here; a message
- * that didn't fit would be a bug at the call site, not something this
- * function should silently paper over (same rule the Python simulator
- * follows, after the M3.1 truncation bug — see journey log 2026-07-22).
+/* Control Point response, protobuf-encoded (wearable_control_ControlResponse,
+ * proto/control.proto) — replaces the old hand-rolled
+ * [opcode][result_code][msg_len][msg_bytes] layout. result->message is
+ * copied via snprintf, not a raw memcpy: CONTROL_RESULT_MESSAGE_MAX
+ * (domain/control.h) and the proto's own message max_size
+ * (proto/control.options) are both sized to the same 10-real-char
+ * budget, but going through snprintf rather than trusting that two
+ * independently-maintained size constants can never drift is the
+ * cheaper, safer bet. pb_encode itself is the real backstop either way:
+ * on real overflow it fails cleanly (returns false) instead of
+ * corrupting the output buffer, unlike the old hand-rolled version's raw
+ * memcpy, which had no such guard at all.
  */
 static void encode_control_response(control_opcode_t opcode, const control_result_t *result,
-                                     uint8_t *out, uint16_t *len)
+                                     uint8_t *out, uint16_t *len, uint16_t out_buf_size)
 {
-    uint8_t msg_len = (uint8_t)strnlen(result->message, CONTROL_RESULT_MESSAGE_MAX);
-    out[0] = (uint8_t)opcode;
-    out[1] = result->success ? 0x00 : 0x01;
-    out[2] = msg_len;
-    memcpy(&out[3], result->message, msg_len);
-    *len = 3 + msg_len;
+    wearable_control_ControlResponse resp = wearable_control_ControlResponse_init_zero;
+    resp.opcode = (uint32_t)opcode;
+    resp.success = result->success;
+    snprintf(resp.message, sizeof(resp.message), "%s", result->message);
+
+    pb_ostream_t ostream = pb_ostream_from_buffer(out, out_buf_size);
+    if (!pb_encode(&ostream, wearable_control_ControlResponse_fields, &resp)) {
+        ESP_LOGE(TAG, "control response protobuf encode failed: %s", PB_GET_ERROR(&ostream));
+        *len = 0;
+        return;
+    }
+    *len = (uint16_t)ostream.bytes_written;
 }
 
 /* --- ble_peripheral_sdk read/write callbacks ----------------------------
@@ -183,17 +209,59 @@ static void read_device_status(void *arg, uint8_t *out, uint16_t *out_len, uint1
     encode_device_status(&last_device_status, out, out_len);
 }
 
+/* Decodes a protobuf-encoded ControlCommand write, then translates the
+ * decoded oneof back into this project's existing (opcode, raw params)
+ * shape before calling control_write_handler — application/sampling.c's
+ * control_write_handler_t signature, and domain/control.h's
+ * control_opcode_t enum, are completely unchanged by this migration.
+ * This is the one function that actually knows protobuf exists on the
+ * write path; everything above application stays wire-format-blind,
+ * exactly like every other adapter swap in this project. The oneof
+ * field's tag IS the opcode by construction (control.proto's own header
+ * comment), so this translation is purely mechanical, not a real
+ * decision point.
+ */
 static int write_control_point(void *arg, const uint8_t *data, uint16_t len, uint8_t *response,
                                 uint16_t *response_len, uint16_t response_buf_size)
 {
-    if (len < 1) {
-        ESP_LOGW(TAG, "control write rejected: empty payload");
+    wearable_control_ControlCommand cmd = wearable_control_ControlCommand_init_zero;
+    pb_istream_t istream = pb_istream_from_buffer(data, len);
+    if (!pb_decode(&istream, wearable_control_ControlCommand_fields, &cmd)) {
+        ESP_LOGW(TAG, "control write rejected: protobuf decode failed: %s", PB_GET_ERROR(&istream));
         return BLE_ATT_ERR_UNLIKELY;
     }
 
-    control_opcode_t opcode = (control_opcode_t)data[0];
-    const uint8_t *params = &data[1];
-    uint16_t params_len = len - 1;
+    control_opcode_t opcode;
+    const uint8_t *params = NULL;
+    uint16_t params_len = 0;
+    float speed_multiplier = 0.0f;
+    uint8_t mode_byte = 0;
+
+    switch (cmd.which_command) {
+    case wearable_control_ControlCommand_set_playback_speed_tag:
+        opcode = CONTROL_OP_SET_PLAYBACK_SPEED;
+        speed_multiplier = cmd.command.set_playback_speed.multiplier;
+        params = (const uint8_t *)&speed_multiplier;
+        params_len = sizeof(speed_multiplier);
+        break;
+    case wearable_control_ControlCommand_request_sync_tag:
+        opcode = CONTROL_OP_REQUEST_SYNC;
+        break;
+    case wearable_control_ControlCommand_ota_stub_tag:
+        opcode = CONTROL_OP_OTA_STUB;
+        params = (const uint8_t *)cmd.command.ota_stub.version;
+        params_len = (uint16_t)strnlen(cmd.command.ota_stub.version, sizeof(cmd.command.ota_stub.version));
+        break;
+    case wearable_control_ControlCommand_set_activity_mode_tag:
+        opcode = CONTROL_OP_SET_ACTIVITY_MODE;
+        mode_byte = (uint8_t)cmd.command.set_activity_mode.mode;
+        params = &mode_byte;
+        params_len = sizeof(mode_byte);
+        break;
+    default:
+        ESP_LOGW(TAG, "control write rejected: empty/unrecognized oneof (which_command=%d)", cmd.which_command);
+        return BLE_ATT_ERR_UNLIKELY;
+    }
 
     control_result_t result = {.success = false, .message = "no handler"};
     if (control_write_handler != NULL) {
@@ -209,7 +277,7 @@ static int write_control_point(void *arg, const uint8_t *data, uint16_t len, uin
      * Point notifications — that's a client bug (sending a control
      * write without subscribing first), not something this adapter
      * should paper over. */
-    encode_control_response(opcode, &result, response, response_len);
+    encode_control_response(opcode, &result, response, response_len, response_buf_size);
     return 0;
 }
 

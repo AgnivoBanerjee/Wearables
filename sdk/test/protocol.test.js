@@ -6,18 +6,17 @@ import {
   CHARACTERISTIC_HEART_RATE,
   CHARACTERISTIC_STEP_COUNT,
   MTU,
-  OPCODE_OTA_STUB,
-  OPCODE_REQUEST_SYNC,
-  OPCODE_SET_ACTIVITY_MODE,
   OPCODE_SET_PLAYBACK_SPEED,
   decode,
-  encodeControlWrite,
   encodeOtaStub,
   encodeRequestSync,
   encodeSetActivityMode,
   encodeSetPlaybackSpeed,
 } from '../src/adapters/protocol.js'
+import { wearable } from '../src/adapters/control.pb.js'
 import { PayloadTooLargeError, ProtocolDecodeError } from '../src/errors.js'
+
+const { ControlCommand, ControlResponse, ActivityMode } = wearable.control
 
 function frame(characteristicId, ...bytes) {
   return new Uint8Array([characteristicId, ...bytes])
@@ -37,6 +36,15 @@ function u32(n) {
   const view = new DataView(new ArrayBuffer(4))
   view.setUint32(0, n, true)
   return [view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3)]
+}
+
+// Builds a real protobuf-encoded ControlResponse frame — the same
+// generated encoder Control Point writes use, mirroring what the real
+// firmware (nanopb, C) independently encodes on the wire, not a
+// hand-rolled byte layout.
+function controlResponseFrame(opcode, success, message) {
+  const payload = ControlResponse.encode({ opcode, success, message }).finish()
+  return new Uint8Array([CHARACTERISTIC_CONTROL_POINT, ...payload])
 }
 
 describe('decode', () => {
@@ -70,36 +78,33 @@ describe('decode', () => {
     expect(() => decode(f)).toThrow(ProtocolDecodeError)
   })
 
-  it('decodes a control response frame', () => {
-    const message = 'speed=60x'
-    const messageBytes = Array.from(new TextEncoder().encode(message))
-    const f = frame(CHARACTERISTIC_CONTROL_POINT, OPCODE_SET_PLAYBACK_SPEED, 0x00, messageBytes.length, ...messageBytes)
+  it('decodes a protobuf-encoded control response frame', () => {
+    const f = controlResponseFrame(OPCODE_SET_PLAYBACK_SPEED, true, 'speed=60x')
     expect(decode(f)).toEqual({
       type: 'controlResponse',
       opcode: OPCODE_SET_PLAYBACK_SPEED,
       success: true,
-      message,
+      message: 'speed=60x',
     })
   })
 
-  // Real bug caught live on a physical device: this decode path originally
-  // used `new TextDecoder('utf-8').decode(...)`, which doesn't exist at all
-  // in Hermes (React Native's JS engine) — every previous test here ran
-  // under Node (which does have a real TextDecoder), so this never failed
-  // until a real Control Point response reached it on-device. Fixed with a
-  // hand-rolled decodeUtf8; this test specifically exercises 2-byte and
-  // 3-byte UTF-8 sequences (not just the ASCII every real message in this
-  // protocol actually sends) so a regression to something ASCII-only
-  // would be caught even though it'd still pass the test above.
+  // protobufjs decodes UTF-8 itself (util/utf8.js), not via the global
+  // TextDecoder for short strings — this test exercises multi-byte
+  // sequences (not just the ASCII every real message in this protocol
+  // actually sends) so a regression wouldn't hide behind an ASCII-only
+  // fast path. This is also the reason companion-app-native/index.js
+  // still carries a TextDecoder polyfill even though this file no longer
+  // hand-rolls UTF-8 decoding itself: protobufjs's own utf8.js
+  // unconditionally constructs a TextDecoder at module load for its
+  // long-string path, so simply importing the SDK would throw under
+  // Hermes without it.
   it('decodes a control response message containing multi-byte UTF-8 characters', () => {
-    const message = 'café 日'
-    const messageBytes = Array.from(new TextEncoder().encode(message))
-    const f = frame(CHARACTERISTIC_CONTROL_POINT, OPCODE_SET_PLAYBACK_SPEED, 0x00, messageBytes.length, ...messageBytes)
+    const f = controlResponseFrame(OPCODE_SET_PLAYBACK_SPEED, true, 'café 日')
     expect(decode(f)).toEqual({
       type: 'controlResponse',
       opcode: OPCODE_SET_PLAYBACK_SPEED,
       success: true,
-      message,
+      message: 'café 日',
     })
   })
 
@@ -115,42 +120,59 @@ describe('decode', () => {
     expect(() => decode(new Uint8Array([CHARACTERISTIC_HEART_RATE, 0, 74]))).toThrow(ProtocolDecodeError)
   })
 
-  it('rejects a control response claiming a longer message than provided', () => {
-    const f = frame(CHARACTERISTIC_CONTROL_POINT, OPCODE_SET_PLAYBACK_SPEED, 0x00, 10, 0x61, 0x62)
+  // Hand-crafted protobuf wire bytes, not the old hand-rolled codec's
+  // [opcode][result][msg_len][msg_bytes]: field 3 (message, wire type 2 =
+  // length-delimited) tagged 0x1a, claiming a 10-byte string with only 2
+  // bytes actually following — the protobuf equivalent of "claims a
+  // longer message than provided." protobufjs's own Reader throws on the
+  // out-of-range read, which decodeControlResponse re-throws as
+  // ProtocolDecodeError.
+  it('rejects a truncated/malformed control response', () => {
+    const f = frame(CHARACTERISTIC_CONTROL_POINT, 0x1a, 10, 0x61, 0x62)
     expect(() => decode(f)).toThrow(ProtocolDecodeError)
   })
 })
 
 describe('encode (control writes)', () => {
-  it('encodes set-playback-speed with a 4-byte float param', () => {
+  it('encodes set-playback-speed as a protobuf ControlCommand', () => {
     const bytes = encodeSetPlaybackSpeed(60.0)
     expect(bytes[0]).toBe(CHARACTERISTIC_CONTROL_POINT)
-    expect(bytes[1]).toBe(OPCODE_SET_PLAYBACK_SPEED)
-    const multiplier = new DataView(bytes.buffer, bytes.byteOffset + 2, 4).getFloat32(0, true)
-    expect(multiplier).toBeCloseTo(60.0)
+    const cmd = ControlCommand.decode(bytes.slice(1))
+    expect(cmd.command).toBe('setPlaybackSpeed')
+    expect(cmd.setPlaybackSpeed.multiplier).toBeCloseTo(60.0)
   })
 
   it('encodes request-sync with no params', () => {
     const bytes = encodeRequestSync()
-    expect(Array.from(bytes)).toEqual([CHARACTERISTIC_CONTROL_POINT, OPCODE_REQUEST_SYNC])
+    expect(bytes[0]).toBe(CHARACTERISTIC_CONTROL_POINT)
+    const cmd = ControlCommand.decode(bytes.slice(1))
+    expect(cmd.command).toBe('requestSync')
   })
 
-  it('encodes ota-stub with a length-prefixed version string', () => {
+  it('encodes ota-stub with a version string', () => {
     const bytes = encodeOtaStub('1.2.3')
     expect(bytes[0]).toBe(CHARACTERISTIC_CONTROL_POINT)
-    expect(bytes[1]).toBe(OPCODE_OTA_STUB)
-    expect(bytes[2]).toBe(5)
-    expect(new TextDecoder().decode(bytes.slice(3))).toBe('1.2.3')
+    const cmd = ControlCommand.decode(bytes.slice(1))
+    expect(cmd.command).toBe('otaStub')
+    expect(cmd.otaStub.version).toBe('1.2.3')
   })
 
-  it('rejects a payload that would exceed the MTU', () => {
-    const hugeParams = new Uint8Array(MTU)
-    expect(() => encodeControlWrite(OPCODE_OTA_STUB, hugeParams)).toThrow(PayloadTooLargeError)
+  // Unlike the old hand-rolled codec, protobufjs itself has no built-in
+  // cap on string length — nanopb's max_size (proto/control.options) is
+  // a firmware-only, compile-time C constraint. The SDK's own MTU
+  // enforcement (frame()'s bytes.length > MTU check) is what actually
+  // catches an oversized control write here, generically, for any
+  // command shape — not a per-field length assumption.
+  it('rejects a control write payload that would exceed the MTU', () => {
+    expect(() => encodeOtaStub('x'.repeat(MTU))).toThrow(PayloadTooLargeError)
   })
 
-  it('encodes set-activity-mode as a single mode-code byte', () => {
+  it('encodes set-activity-mode as an ActivityMode enum value', () => {
     const bytes = encodeSetActivityMode('workout')
-    expect(Array.from(bytes)).toEqual([CHARACTERISTIC_CONTROL_POINT, OPCODE_SET_ACTIVITY_MODE, 1])
+    expect(bytes[0]).toBe(CHARACTERISTIC_CONTROL_POINT)
+    const cmd = ControlCommand.decode(bytes.slice(1))
+    expect(cmd.command).toBe('setActivityMode')
+    expect(cmd.setActivityMode.mode).toBe(ActivityMode.WORKOUT)
   })
 
   it('rejects an unknown activity mode', () => {

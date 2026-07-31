@@ -47,6 +47,8 @@ vi.mock('react-native-ble-manager', () => ({ default: BleManager }))
 const { createBleTransportNative } = await import('../src/adapters/BleTransportNative.js')
 const { HEART_RATE_SERVICE, HEART_RATE_MEASUREMENT, BATTERY_SERVICE, WEARABLE_ACTIVITY_SERVICE, CONTROL_POINT_CHARACTERISTIC } =
   await import('../src/adapters/bleUuids.js')
+const { wearable } = await import('../src/adapters/control.pb.js')
+const { ControlCommand, ActivityMode } = wearable.control
 
 function fireDiscover(peripheral) {
   listeners.discover.slice().forEach((fn) => fn(peripheral))
@@ -238,8 +240,15 @@ describe('createBleTransportNative', () => {
       expect(peripheralId).toBe('device-123')
       expect(serviceUUID).toBe(WEARABLE_ACTIVITY_SERVICE)
       expect(charUUID).toBe(CONTROL_POINT_CHARACTERISTIC)
-      // opcode 0x04 (SET_ACTIVITY_MODE) + mode code 0x01 (workout) -- no leading characteristic-id byte.
-      expect(payload).toEqual([0x04, 0x01])
+      // Protobuf-encoded ControlCommand (proto/control.proto), not a
+      // hand-rolled [opcode][mode] byte pair -- decode it back to
+      // confirm both the right oneof was set AND that no leading
+      // characteristic-id byte snuck in (real BLE addresses the
+      // characteristic by handle, never by a payload byte; see
+      // protocol.js's header comment).
+      const cmd = ControlCommand.decode(new Uint8Array(payload))
+      expect(cmd.command).toBe('setActivityMode')
+      expect(cmd.setActivityMode.mode).toBe(ActivityMode.WORKOUT)
     },
     10000,
   )

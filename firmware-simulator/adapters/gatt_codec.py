@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import struct
 
+from adapters import control_pb2
 from domain.control import (
     ControlResult,
     OtaStubCommand,
@@ -53,8 +54,10 @@ OPCODE_REQUEST_SYNC = 0x02
 OPCODE_OTA_STUB = 0x03
 OPCODE_SET_ACTIVITY_MODE = 0x04
 
-RESULT_OK = 0x00
-RESULT_ERROR = 0x01
+# No RESULT_OK/RESULT_ERROR wire-byte constants anymore: ControlResponse's
+# `success` (proto/control.proto) is a real protobuf bool field, not a
+# hand-assigned 0x00/0x01 byte this module had to define meaning for
+# itself.
 
 # Single-byte mode enum for SetActivityModeCommand — the live demo control
 # panel's Workout/Rest/Sleep buttons. Same "one byte, dict-mapped" wire
@@ -69,12 +72,22 @@ ACTIVITY_MODE_SIZE = 1
 # placeholder — see the flags-byte table in docs/03 §4.1.
 HEART_RATE_FLAGS = 0x00
 
-# Control Point write layout: [opcode][opcode-specific params...]. Sizes are
-# named so a slice boundary reads as "the float param" / "the length prefix"
-# instead of a bare number that happens to match struct's packed size.
-OPCODE_SIZE = 1
-FLOAT_SIZE = struct.calcsize("<f")  # SetPlaybackSpeedCommand's multiplier
-LENGTH_PREFIX_SIZE = 1  # OtaStubCommand's version-string length prefix
+# Control Point is protobuf (proto/control.proto, control_pb2.py
+# generated), not this module's own hand-packed layout the way Heart
+# Rate/Battery/Step Count/Device Status still are — see
+# decode_control_write/encode_control_response below and
+# docs/15_BLE_SDK_Deep_Dive.html for why only Control Point moved. This
+# is the third independent implementation of that one schema, alongside
+# nanopb (firmware-esp32, C) and protobufjs (sdk/, JS) — the mock
+# simulator's Control Point channel has to speak the same wire format the
+# SDK's shared protocol.js now emits for every transport, MockTransport
+# included, since that encoder isn't per-transport.
+_OPCODE_TO_ONEOF_FIELD = {
+    OPCODE_SET_PLAYBACK_SPEED: "set_playback_speed",
+    OPCODE_REQUEST_SYNC: "request_sync",
+    OPCODE_OTA_STUB: "ota_stub",
+    OPCODE_SET_ACTIVITY_MODE: "set_activity_mode",
+}
 
 
 class PayloadTooLargeError(ValueError):
@@ -117,56 +130,65 @@ def encode_reading(reading) -> bytes:
 
 def decode_control_write(payload: bytes):
     """Decodes a Control Point write's payload (post characteristic-ID
-    byte) into a domain command. Raises MalformedControlWriteError on a
-    truncated payload or unknown opcode."""
-    if len(payload) < OPCODE_SIZE:
-        raise MalformedControlWriteError("empty control write")
+    byte) — a protobuf-encoded ControlCommand — into (opcode, domain
+    command). Returns the opcode alongside the command (unlike the old
+    hand-rolled version, which only returned the command) because the
+    wire no longer starts with a raw opcode byte mock_ble_sink.py could
+    just read off directly — the oneof's field number *is* the opcode,
+    but only ControlCommand.ParseFromString() can tell you which oneof
+    field was actually set. Raises MalformedControlWriteError on
+    malformed protobuf bytes, an empty/unrecognized oneof, or an unknown
+    activity mode code — the same failure modes the old version raised,
+    just detected by the protobuf runtime instead of hand-written bounds
+    checks."""
+    cmd = control_pb2.ControlCommand()
+    try:
+        cmd.ParseFromString(payload)
+    except Exception as exc:  # google.protobuf.message.DecodeError
+        raise MalformedControlWriteError(f"malformed control write: {exc}") from exc
 
-    opcode = payload[0]
-    params = payload[OPCODE_SIZE:]
+    which = cmd.WhichOneof("command")
 
-    if opcode == OPCODE_SET_PLAYBACK_SPEED:
-        if len(params) < FLOAT_SIZE:
-            raise MalformedControlWriteError("set_playback_speed requires a 4-byte float param")
-        (multiplier,) = struct.unpack("<f", params[:FLOAT_SIZE])
-        return SetPlaybackSpeedCommand(multiplier=multiplier)
+    if which == "set_playback_speed":
+        return OPCODE_SET_PLAYBACK_SPEED, SetPlaybackSpeedCommand(multiplier=cmd.set_playback_speed.multiplier)
 
-    if opcode == OPCODE_REQUEST_SYNC:
-        return RequestSyncCommand()
+    if which == "request_sync":
+        return OPCODE_REQUEST_SYNC, RequestSyncCommand()
 
-    if opcode == OPCODE_OTA_STUB:
-        if len(params) < LENGTH_PREFIX_SIZE:
-            raise MalformedControlWriteError("ota_stub requires a length-prefixed version string")
-        length = params[0]
-        version_bytes = params[LENGTH_PREFIX_SIZE : LENGTH_PREFIX_SIZE + length]
-        if len(version_bytes) < length:
-            raise MalformedControlWriteError("ota_stub version string truncated")
-        return OtaStubCommand(version=version_bytes.decode("utf-8"))
+    if which == "ota_stub":
+        return OPCODE_OTA_STUB, OtaStubCommand(version=cmd.ota_stub.version)
 
-    if opcode == OPCODE_SET_ACTIVITY_MODE:
-        if len(params) < ACTIVITY_MODE_SIZE:
-            raise MalformedControlWriteError("set_activity_mode requires a 1-byte mode code")
-        code = params[0]
-        mode = _ACTIVITY_MODE_BY_CODE.get(code)
+    if which == "set_activity_mode":
+        mode = _ACTIVITY_MODE_BY_CODE.get(cmd.set_activity_mode.mode)
         if mode is None:
-            raise MalformedControlWriteError(f"unknown activity mode code: {code}")
-        return SetActivityModeCommand(mode=mode)
+            raise MalformedControlWriteError(f"unknown activity mode code: {cmd.set_activity_mode.mode}")
+        return OPCODE_SET_ACTIVITY_MODE, SetActivityModeCommand(mode=mode)
 
-    raise MalformedControlWriteError(f"unknown control opcode: {opcode:#x}")
+    raise MalformedControlWriteError("empty or unrecognized control command")
 
 
 def encode_control_response(opcode: int, result: ControlResult) -> bytes:
-    # No truncation: a message that doesn't fit the MTU should raise via
-    # _frame(), same as any other oversized payload, not be silently cut
-    # off — callers (application/sampling.py) are responsible for keeping
-    # ControlResult.message short enough to fit.
-    result_code = RESULT_OK if result.success else RESULT_ERROR
-    message_bytes = result.message.encode("utf-8")
-    payload = struct.pack("<BB", opcode, result_code) + bytes([len(message_bytes)]) + message_bytes
-    return _frame(CHARACTERISTIC_CONTROL_POINT, payload)
+    # Unlike the old hand-rolled layout, there's no manual length-prefix
+    # bookkeeping here — protobuf's own string field handles that. A
+    # message that doesn't fit the MTU still raises via _frame(), same as
+    # any other oversized payload; callers (application/sampling.py) are
+    # still responsible for keeping ControlResult.message short enough to
+    # fit (see proto/control.options for the real byte-budget math this
+    # constrains it to on the firmware side — the simulator has no
+    # nanopb-style compile-time cap, but the wire format and MTU ceiling
+    # are shared, so the same discipline applies).
+    resp = control_pb2.ControlResponse(opcode=opcode, success=result.success, message=result.message)
+    return _frame(CHARACTERISTIC_CONTROL_POINT, resp.SerializeToString())
 
 
-def encode_control_write(opcode: int, params: bytes = b"") -> bytes:
-    """Inverse of decode_control_write's payload half — used by tests (and
-    eventually the SDK) to construct an outbound Control Point write."""
-    return _frame(CHARACTERISTIC_CONTROL_POINT, bytes([opcode]) + params)
+def encode_control_write(opcode: int, **oneof_fields) -> bytes:
+    """Inverse of decode_control_write — used by tests to construct an
+    outbound Control Point write the way a real central (the SDK) would.
+    `oneof_fields` are the opcode's own sub-message fields, e.g.
+    encode_control_write(OPCODE_SET_PLAYBACK_SPEED, multiplier=60.0) or
+    encode_control_write(OPCODE_REQUEST_SYNC)."""
+    oneof_field = _OPCODE_TO_ONEOF_FIELD.get(opcode)
+    if oneof_field is None:
+        raise ValueError(f"unknown control opcode: {opcode:#x}")
+    cmd = control_pb2.ControlCommand(**{oneof_field: oneof_fields})
+    return _frame(CHARACTERISTIC_CONTROL_POINT, cmd.SerializeToString())

@@ -1,0 +1,68 @@
+// Control Point wire schema — the one shared spec both the firmware
+// (compiled to C via nanopb) and the SDK (compiled to JS via protobufjs)
+// generate code from independently. This REPLACES the hand-rolled byte
+// layout that used to live, duplicated by hand, in
+// firmware-esp32/main/adapters/ble_gatt_profile.c and
+// sdk/src/adapters/protocol.js — same "two independent implementations
+// of one spec" principle this project uses everywhere (docs/09 §8), just
+// with the spec now machine-generated instead of hand-copied.
+//
+// Deliberately scoped to ONLY the Control Point characteristic. Heart
+// Rate and Battery are standard BLE-SIG characteristics (0x2A37/0x2A19)
+// with SIG-mandated byte formats — wrapping them in protobuf would
+// break the "a generic BLE central needs zero custom parsing for these"
+// design rationale this project already leans on (docs/03 §4.1). Step
+// Count and Device Status are fixed 3-8 byte payloads where protobuf's
+// field-tag/varint overhead is pure waste. Control Point is the one
+// channel that's genuinely variable-shaped per command (a float, a
+// string, a byte enum) and this project's own custom channel with no
+// SIG format to violate — exactly the case protobuf earns its keep.
+//
+// See docs/15_BLE_SDK_Deep_Dive.html for the full design rationale.
+syntax = "proto3";
+
+package wearable.control;
+
+enum ActivityMode {
+  REST = 0;
+  WORKOUT = 1;
+  SLEEP = 2;
+}
+
+message SetPlaybackSpeed {
+  float multiplier = 1;
+}
+
+message RequestSync {
+}
+
+message OtaStub {
+  string version = 1;
+}
+
+message SetActivityMode {
+  ActivityMode mode = 1;
+}
+
+// A Control Point WRITE. Exactly one of these is ever set per write —
+// the oneof's field number doubles as this project's "opcode" (kept
+// numerically aligned with the old hand-rolled opcodes on purpose: field
+// 1 == the old 0x01 SET_PLAYBACK_SPEED, 2 == 0x02 REQUEST_SYNC, 3 == 0x03
+// OTA_STUB, 4 == 0x04 SET_ACTIVITY_MODE), so "opcode N" still means the
+// same thing it always has, on the wire and in every log line.
+message ControlCommand {
+  oneof command {
+    SetPlaybackSpeed set_playback_speed = 1;
+    RequestSync request_sync = 2;
+    OtaStub ota_stub = 3;
+    SetActivityMode set_activity_mode = 4;
+  }
+}
+
+// The Control Point response, notified back on the same characteristic
+// once a ControlCommand write is handled.
+message ControlResponse {
+  uint32 opcode = 1;
+  bool success = 2;
+  string message = 3;
+}
