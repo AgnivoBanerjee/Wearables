@@ -249,32 +249,63 @@ export function createBleTransportNative(onDebug = () => {}) {
         )
         subscriptions.push(BleManager.onDidUpdateValueForCharacteristic(onCharacteristicValue))
 
-        await BleManager.retrieveServices(peripheralId)
+        // Real bottleneck caught live: an unfiltered retrieveServices()
+        // (no serviceUUIDs argument) makes CoreBluetooth enumerate every
+        // service/characteristic/descriptor on the peripheral — including
+        // the standard Generic Access/Generic Attribute services NimBLE
+        // always exposes, which this app never uses — and measured at
+        // ~5 of a ~7-second total connect time on a real device. Scoping
+        // discovery to only the three services this app actually reads
+        // cuts that dramatically; "serviceUUIDs" is respected on iOS
+        // (react-native-ble-manager's own docs: "[iOS only] Optional
+        // filter of services to retrieve" — a no-op on Android, which
+        // always discovers everything regardless).
+        await BleManager.retrieveServices(peripheralId, [HEART_RATE_SERVICE, BATTERY_SERVICE, WEARABLE_ACTIVITY_SERVICE])
         onDebug('retrieveServices() resolved')
 
-        for (const [serviceUUID, characteristicUUID] of NOTIFY_TARGETS) {
-          await BleManager.startNotification(peripheralId, serviceUUID, characteristicUUID)
-        }
+        // Second real fix: these five startNotification() calls were
+        // previously awaited one at a time in a for-loop, forcing five
+        // sequential BLE round trips (CCCD write + acknowledgement each)
+        // where nothing actually depends on ordering — issuing them
+        // concurrently lets the underlying stack pipeline them instead.
+        await Promise.all(
+          NOTIFY_TARGETS.map(([serviceUUID, characteristicUUID]) =>
+            BleManager.startNotification(peripheralId, serviceUUID, characteristicUUID),
+          ),
+        )
         onDebug('all 5 characteristics subscribed')
+      })()
 
-        // Real race confirmed live on real hardware: firmware-esp32's
-        // sampling.c emits the device-status STREAMING notification exactly
-        // once, synchronously on BLE_GAP_EVENT_CONNECT — before this app's
-        // own startNotification() above has enabled that characteristic's
-        // CCCD, so NimBLE silently drops it (no error either side). The
-        // firmware's own access_device_status GATT read handler
-        // (ble_gatt_server.c) exists as the documented fallback for exactly
-        // this: read the characteristic's current value once, right after
-        // subscribing, instead of only ever waiting on a notification that
-        // already fired before we could hear it.
+      // Real race confirmed live on real hardware: firmware-esp32's
+      // sampling.c emits the device-status STREAMING notification exactly
+      // once, synchronously on BLE_GAP_EVENT_CONNECT — before this app's
+      // own startNotification() above has enabled that characteristic's
+      // CCCD, so NimBLE silently drops it (no error either side). The
+      // firmware's own access_device_status GATT read handler
+      // (ble_gatt_server.c) exists as the documented fallback for exactly
+      // this: read the characteristic's current value once, right after
+      // subscribing, instead of only ever waiting on a notification that
+      // already fired before we could hear it.
+      //
+      // Deliberately NOT awaited as part of connectPromise: this read is
+      // only needed to correct the connection-status pill (HR/step
+      // notifications already flow without it), so it shouldn't add its
+      // own round trip to how long the user waits for "Connected" — it
+      // runs in the background and updates the pill a moment later
+      // instead. onCharacteristicValue's own peripheralId check makes
+      // this safe even if disconnect() has already run by the time it
+      // resolves.
+      const readDeviceStatusFallback = async () => {
         try {
+          await connectPromise
           const value = await BleManager.read(peripheralId, WEARABLE_ACTIVITY_SERVICE, DEVICE_STATUS_CHARACTERISTIC)
           onCharacteristicValue({ peripheral: peripheralId, service: WEARABLE_ACTIVITY_SERVICE, characteristic: DEVICE_STATUS_CHARACTERISTIC, value })
           onDebug(`device status read fallback: ${JSON.stringify(value)}`)
         } catch (err) {
           onDebug(`device status read fallback failed: ${err?.message ?? err}`)
         }
-      })()
+      }
+      readDeviceStatusFallback()
 
       // Real bug caught in the react-native-ble-plx version this file
       // replaced: a timeout timer left running after a successful connect

@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "host/ble_hs.h"
 #include "host/ble_uuid.h"
 #include "host/util/util.h"
@@ -27,6 +28,14 @@
 #include "services/gatt/ble_svc_gatt.h"
 
 static const char *TAG = "ble_gatt_server";
+
+/* How long to wait after connecting before requesting a wider connection
+ * interval (below) -- long enough that a real central's initial GATT
+ * setup (service discovery + enabling all five characteristics' CCCDs)
+ * has already finished at whatever fast interval it started the
+ * connection with, so this optimization for steady-state power never
+ * fights the interval that setup itself benefits from. */
+#define CONN_PARAM_UPDATE_DELAY_US (3 * 1000 * 1000)
 
 /* --- UUIDs ------------------------------------------------------------
  *
@@ -73,6 +82,7 @@ static const ble_uuid128_t control_point_chr_uuid =
  */
 static uint16_t conn_handle = BLE_HS_CONN_HANDLE_NONE;
 static uint8_t own_addr_type;
+static esp_timer_handle_t conn_param_update_timer;
 
 static uint16_t hr_measurement_handle;
 static uint16_t battery_level_handle;
@@ -304,7 +314,19 @@ static const struct ble_gatt_svc_def gatt_svr_svcs[] = {
                 .uuid = &control_point_chr_uuid.u,
                 .access_cb = access_control_point,
                 .val_handle = &control_point_handle,
-                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_NOTIFY,
+                /* WRITE_NO_RSP added 2026-07-31: only WRITE (with-response)
+                 * was declared, but BleTransportNative.js calls
+                 * writeWithoutResponse() -- CoreBluetooth enforces a
+                 * characteristic's advertised write-type support on the
+                 * client side, so a write-without-response against a
+                 * characteristic that never declared that property
+                 * silently never reaches the wire at all. Confirmed live:
+                 * every setActivityMode tap timed out waiting for a
+                 * response ("no response ... within 3000ms") because
+                 * access_control_point's write callback was never invoked
+                 * in the first place -- not a decode bug, not a missing
+                 * response, the write itself never arrived. */
+                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP | BLE_GATT_CHR_F_NOTIFY,
             },
             {0},
         },
@@ -367,6 +389,38 @@ static void start_advertising(void)
  *       logged so it's visible during interference testing (aggressive
  *       parameter renegotiation is itself a sign of a marginal link).
  */
+/* Fires CONN_PARAM_UPDATE_DELAY_US after a connect — requests a wider
+ * connection interval than whatever fast default the central proposed
+ * for the initial connect/discovery burst. Real actual traffic here is
+ * small (three ~4-20 byte notifications), fired once a second, so a
+ * tight interval bought nothing but extra radio-on time once past
+ * setup. 80-100 units (100-125ms, 1.25ms/unit) is comfortably under the
+ * 1Hz tick with margin, not a guess: itvl_max must clear latency=0's
+ * zero-skip requirement and still land well inside the 1000ms tick
+ * period. This is a request, not a guarantee — the central can reject
+ * or counter-propose (BLE_GAP_EVENT_CONN_UPDATE below logs whatever
+ * interval is actually negotiated), matching how a real production
+ * wearable would trade initial-pairing speed for steady-state battery
+ * life rather than picking one interval for the whole connection. */
+static void request_slower_conn_params(void *arg)
+{
+    if (conn_handle == BLE_HS_CONN_HANDLE_NONE) {
+        return; /* disconnected before this fired -- nothing to update */
+    }
+    struct ble_gap_upd_params conn_params = {
+        .itvl_min = 80,
+        .itvl_max = 100,
+        .latency = 0,
+        .supervision_timeout = 400,
+        .min_ce_len = 0,
+        .max_ce_len = 0,
+    };
+    int rc = ble_gap_update_params(conn_handle, &conn_params);
+    if (rc != 0) {
+        ESP_LOGW(TAG, "connection param update request failed; rc=%d", rc);
+    }
+}
+
 int ble_gatt_server_gap_event(struct ble_gap_event *event, void *arg)
 {
     switch (event->type) {
@@ -378,6 +432,14 @@ int ble_gatt_server_gap_event(struct ble_gap_event *event, void *arg)
             if (connection_event_handler != NULL) {
                 connection_event_handler(BLE_CONN_EVENT_CONNECTED);
             }
+            if (conn_param_update_timer == NULL) {
+                const esp_timer_create_args_t timer_args = {
+                    .callback = &request_slower_conn_params,
+                    .name = "conn_param_update",
+                };
+                ESP_ERROR_CHECK(esp_timer_create(&timer_args, &conn_param_update_timer));
+            }
+            esp_timer_start_once(conn_param_update_timer, CONN_PARAM_UPDATE_DELAY_US);
         } else {
             start_advertising();
         }
@@ -386,6 +448,9 @@ int ble_gatt_server_gap_event(struct ble_gap_event *event, void *arg)
     case BLE_GAP_EVENT_DISCONNECT:
         ESP_LOGI(TAG, "disconnect; reason=0x%02x", event->disconnect.reason);
         conn_handle = BLE_HS_CONN_HANDLE_NONE;
+        if (conn_param_update_timer != NULL) {
+            esp_timer_stop(conn_param_update_timer); /* no-op if already fired/not running */
+        }
         if (connection_event_handler != NULL) {
             connection_event_handler(BLE_CONN_EVENT_DISCONNECTED);
         }

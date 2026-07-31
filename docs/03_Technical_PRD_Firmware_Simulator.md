@@ -38,7 +38,7 @@ Two standard BLE SIG services are reused where they fit (no reason to invent a p
 | Battery | `0x180F` (standard) | Battery Level | `0x2A19` (standard) | Read, Notify | 1 byte, uint8 percentage (0–100) |
 | Wearable Activity (custom) | `6e400001-b5a3-f393-e0a9-e50e24dcca9e` | Step Count | `6e400002-...` | Notify | 4 bytes cumulative (uint32 LE) + 2 bytes delta (int16 LE) |
 | Wearable Activity (custom) | (same service) | Device Status | `6e400003-...` | Read, Notify | 1 byte, uint8 enum (0=IDLE, 1=ADVERTISING, 2=CONNECTED, 3=STREAMING, 4=RECONNECTING) |
-| Wearable Activity (custom) | (same service) | Control Point | `6e400004-...` | Write | opcode byte + opcode-specific params (mirrors the "control point" pattern used by real BLE profiles like Cycling Power's, rather than inventing a bespoke command channel) |
+| Wearable Activity (custom) | (same service) | Control Point | `6e400004-...` | Write, Write Without Response, Notify | opcode byte + opcode-specific params (mirrors the "control point" pattern used by real BLE profiles like Cycling Power's, rather than inventing a bespoke command channel) |
 
 Reusing the standard Heart Rate and Battery services isn't just convention-following — it means a real BLE mobile stack's built-in HR/Battery service handling could talk to this profile with zero custom parsing for those two characteristics; only the custom Activity service needs bespoke code, which is realistic (this is exactly how real fitness wearables mix standard and vendor-specific services).
 

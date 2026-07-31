@@ -45,7 +45,7 @@ const BleManager = {
 vi.mock('react-native-ble-manager', () => ({ default: BleManager }))
 
 const { createBleTransportNative } = await import('../src/adapters/BleTransportNative.js')
-const { HEART_RATE_SERVICE, HEART_RATE_MEASUREMENT, WEARABLE_ACTIVITY_SERVICE, CONTROL_POINT_CHARACTERISTIC } =
+const { HEART_RATE_SERVICE, HEART_RATE_MEASUREMENT, BATTERY_SERVICE, WEARABLE_ACTIVITY_SERVICE, CONTROL_POINT_CHARACTERISTIC } =
   await import('../src/adapters/bleUuids.js')
 
 function fireDiscover(peripheral) {
@@ -97,7 +97,16 @@ describe('createBleTransportNative', () => {
       await connectToMockDevice(transport)
 
       expect(BleManager.connect).toHaveBeenCalledWith('device-123')
-      expect(BleManager.retrieveServices).toHaveBeenCalledWith('device-123')
+      // Scoped to only the three services this app reads -- an unfiltered
+      // call (no second argument) was measured live as the dominant cost
+      // in a slow real-device connect (~5s of a ~7s total), since it makes
+      // CoreBluetooth enumerate every service/characteristic/descriptor on
+      // the peripheral, including ones this app never touches.
+      expect(BleManager.retrieveServices).toHaveBeenCalledWith('device-123', [
+        HEART_RATE_SERVICE,
+        BATTERY_SERVICE,
+        WEARABLE_ACTIVITY_SERVICE,
+      ])
       expect(BleManager.startNotification).toHaveBeenCalledTimes(5)
     },
     10000,
