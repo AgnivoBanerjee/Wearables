@@ -82,6 +82,27 @@ describe('decode', () => {
     })
   })
 
+  // Real bug caught live on a physical device: this decode path originally
+  // used `new TextDecoder('utf-8').decode(...)`, which doesn't exist at all
+  // in Hermes (React Native's JS engine) — every previous test here ran
+  // under Node (which does have a real TextDecoder), so this never failed
+  // until a real Control Point response reached it on-device. Fixed with a
+  // hand-rolled decodeUtf8; this test specifically exercises 2-byte and
+  // 3-byte UTF-8 sequences (not just the ASCII every real message in this
+  // protocol actually sends) so a regression to something ASCII-only
+  // would be caught even though it'd still pass the test above.
+  it('decodes a control response message containing multi-byte UTF-8 characters', () => {
+    const message = 'café 日'
+    const messageBytes = Array.from(new TextEncoder().encode(message))
+    const f = frame(CHARACTERISTIC_CONTROL_POINT, OPCODE_SET_PLAYBACK_SPEED, 0x00, messageBytes.length, ...messageBytes)
+    expect(decode(f)).toEqual({
+      type: 'controlResponse',
+      opcode: OPCODE_SET_PLAYBACK_SPEED,
+      success: true,
+      message,
+    })
+  })
+
   it('rejects an unknown characteristic id', () => {
     expect(() => decode(new Uint8Array([0xff, 0, 0, 0]))).toThrow(ProtocolDecodeError)
   })

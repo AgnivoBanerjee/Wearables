@@ -85,6 +85,51 @@ function decodeDeviceStatus(view) {
   return statusChangeReading(status, view.getUint16(1, true))
 }
 
+// Real bug caught live: `new TextDecoder('utf-8').decode(...)` works fine
+// in a browser (companion-app) and under Node (this file's own vitest
+// suite), but Hermes — React Native's JS engine — has no built-in
+// TextDecoder at all, so this threw `Property 'TextDecoder' doesn't
+// exist` the moment a real Control Point response notification (the only
+// caller) reached it on a physical device, silently dropping every
+// response and leaving WearableClient's sendControl() to time out even
+// though the command itself had already taken effect on the real
+// hardware. A small hand-rolled decoder avoids pulling in a polyfill
+// package (`text-encoding` et al.) for a handful of short diagnostic
+// strings, matching this project's existing base64-codec precedent
+// (BleTransportNative.js) of hand-rolling rather than adding a dependency
+// for something this small. Full multi-byte UTF-8, not an ASCII-only
+// shortcut, even though every real message this protocol actually sends
+// (gatt_codec.py's `.encode("utf-8")` counterpart) happens to be ASCII —
+// matching the wire format's actual documented contract, not just what's
+// convenient for today's messages.
+function decodeUtf8(bytes) {
+  let result = ''
+  let i = 0
+  while (i < bytes.length) {
+    const byte1 = bytes[i++]
+    if (byte1 < 0x80) {
+      result += String.fromCharCode(byte1)
+    } else if ((byte1 & 0xe0) === 0xc0 && i < bytes.length) {
+      const byte2 = bytes[i++]
+      result += String.fromCharCode(((byte1 & 0x1f) << 6) | (byte2 & 0x3f))
+    } else if ((byte1 & 0xf0) === 0xe0 && i + 1 < bytes.length) {
+      const byte2 = bytes[i++]
+      const byte3 = bytes[i++]
+      result += String.fromCharCode(((byte1 & 0x0f) << 12) | ((byte2 & 0x3f) << 6) | (byte3 & 0x3f))
+    } else if ((byte1 & 0xf8) === 0xf0 && i + 2 < bytes.length) {
+      const byte2 = bytes[i++]
+      const byte3 = bytes[i++]
+      const byte4 = bytes[i++]
+      const codepoint =
+        ((byte1 & 0x07) << 18) | ((byte2 & 0x3f) << 12) | ((byte3 & 0x3f) << 6) | (byte4 & 0x3f)
+      result += String.fromCodePoint(codepoint)
+    } else {
+      result += '�' // invalid/truncated sequence
+    }
+  }
+  return result
+}
+
 function decodeControlResponse(view, payloadLength) {
   // payload: opcode(u8) + result_code(u8) + msg_len(u8) + msg_bytes...
   const opcode = view.getUint8(0)
@@ -95,7 +140,7 @@ function decodeControlResponse(view, payloadLength) {
     throw new ProtocolDecodeError('control response message truncated')
   }
   const msgBytes = new Uint8Array(view.buffer, view.byteOffset + headerSize, msgLen)
-  const message = new TextDecoder('utf-8').decode(msgBytes)
+  const message = decodeUtf8(msgBytes)
   return { type: 'controlResponse', opcode, success, message }
 }
 
