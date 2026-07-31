@@ -4,7 +4,7 @@
  * per-characteristic `seq`, same DeviceStatus enum (minus DISCONNECTED,
  * which has no wire code there either: by definition no connected client
  * is ever present to observe it). Domain owns *what a reading means*;
- * the wire encoding is the adapter's job (adapters/ble_gatt_server.c),
+ * the wire encoding is the adapter's job (adapters/ble_gatt_profile.c),
  * same split as the Python simulator.
  *
  * No dynamic allocation, no variable-length fields — fixed-shape structs
@@ -26,7 +26,7 @@ typedef enum {
 
 /* What the GAP layer detected happening to the single connection this
  * firmware supports (CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1) — the adapter
- * (adapters/ble_gatt_server.c) only ever detects raw NimBLE connect/
+ * (adapters/ble_gatt_profile.c) only ever detects raw NimBLE connect/
  * disconnect events; deciding what that *means* for device state
  * (CONNECTED vs STREAMING, DISCONNECTED vs RECONNECTING) is the
  * application layer's job (application/sampling.c), same adapter/

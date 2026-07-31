@@ -180,7 +180,8 @@
       <a href="#s6"><span class="n">06</span>M1 model inventory</a>
       <a href="#s7"><span class="n">07</span>M2 model inventory</a>
       <a href="#s8"><span class="n">08</span>SDK internal</a>
-      <a href="#s9"><span class="n">09</span>Reading these diagrams</a>
+      <a href="#s9"><span class="n">09</span>Real firmware (ESP32) internal</a>
+      <a href="#s10"><span class="n">10</span>Reading these diagrams</a>
     </nav>
     <div class="legend">
       <h2>Layer legend</h2>
@@ -267,6 +268,7 @@ flowchart LR
       <p><strong>Updated 2026-07-22 (M3.1):</strong> the wire contract is now the real GATT profile (<code>docs/03</code> §4) — binary frames via <code>gatt_codec.py</code>, not JSON — and the Control Point write path is real (was a no-op through M1/M2).</p>
       <p><strong>Updated 2026-07-24:</strong> <code>mock_ble_sink.py</code> used to import <code>SamplingUseCase</code> concretely to call <code>on_client_connected</code>/<code>on_client_disconnected</code>/<code>handle_control</code> — an adapter depending on a concrete application class instead of a port, the same class of gap fixed twice before in the companion app, just running in the reverse direction (adapter → application instead of application → adapter). Fixed by adding a <code>ConnectionEvents</code> port; <code>SamplingUseCase</code> satisfies it structurally (no inheritance needed, per <code>Protocol</code>), and the adapter now type-hints against the port.</p>
       <p><strong>Updated 2026-07-24 (later the same day):</strong> added <code>SetActivityModeCommand</code> (opcode <code>0x04</code>) — the live demo control panel's Workout/Rest/Sleep buttons. <code>handle_control</code> calls <code>WaveformGenerator.set_forced_mode(mode)</code> directly, overriding the natural probabilistic activity epochs; <code>StepCadenceModel</code> needed no changes at all, since it already reads <code>waveform.is_active</code> externally.</p>
+      <p><strong>Updated 2026-07-31:</strong> the diagram below's dashed "A2: BLE Peripheral Sink (future)" box is no longer future — it's built, hardware-verified, and now has its own dedicated internal diagram: §9.</p>
     </section>
 
     <section id="s2b" class="wide" style="margin-top:-2rem;">
@@ -715,8 +717,64 @@ flowchart TB
       </ul>
     </section>
 
-    <section id="s9">
-      <h2 class="section-title"><span class="num">09</span>Reading these diagrams</h2>
+    <section id="s9" class="wide">
+      <h2 class="section-title"><span class="num">09</span>Real firmware (ESP32) — internal blocks</h2>
+      <p style="max-width:var(--measure);"><strong>Added 2026-07-31.</strong> Prompted by the interviewer explicitly asking to see a custom BLE SDK in the project — the client-side one (§8, <code>sdk/</code>) already existed, but the firmware side had no reusable layer at all: every NimBLE GAP/GATT boilerplate line lived directly in this project's own product-specific adapter. Extracted a genuinely reusable <code>components/ble_peripheral_sdk/</code> component (an ESP-IDF component, not just a folder split — a second product could link it unmodified), with this project's actual GATT profile (<code>main/adapters/ble_gatt_profile.c</code>, renamed from <code>ble_gatt_server.c</code>) built entirely against its public header.</p>
+      <p style="max-width:var(--measure);">Reviewed against a real, in-production multi-product BLE peripheral SDK before writing this. Two concrete improvements adopted directly from that reference: explicit rejection of a second simultaneous connection (rather than relying only on the build-time <code>CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1</code> ceiling), and logging the actual negotiated connection parameters via <code>ble_gap_conn_find()</code> on every connect/<code>CONN_UPDATE</code>, not just a bare status code. Deliberately <em>not</em> adopted: that reference's peripheral-role GATT table is a fixed, generic two-characteristic "pipe" (write-only Request, notify-only Response) with all real protocol semantics pushed into a message-handler layer above GATT — the right reuse strategy for a product line where nobody expects a generic BLE scanner to recognize the device, but adopting it here would throw away exactly what this project's brief weights heavily: a real, standards-aware GATT profile with meaningful per-characteristic properties. <code>ble_peripheral_sdk</code> stays data-driven over an arbitrary, rich characteristic set instead. Full reasoning: <code>docs/03_Technical_PRD_Firmware_Simulator.md</code> §9.</p>
+      <figure class="diagram">
+        <div class="mermaid-card">
+<pre class="mermaid">
+%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'17px', 'primaryTextColor':'#101820', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'tertiaryColor':'#FBFCFC'}, 'flowchart': {'nodeSpacing': 40, 'rankSpacing': 65, 'padding': 12}}}%%
+flowchart TB
+    classDef domain fill:#E3F3F4,stroke:#0F7B8A,color:#0B4A52,stroke-width:1.5px
+    classDef application fill:#F7E7E5,stroke:#B4483F,color:#7A2F29,stroke-width:1.5px
+    classDef adapters fill:#F3EAD4,stroke:#96721E,color:#5E4713,stroke-width:1.5px
+    classDef port fill:#F2F2F2,stroke:#9A9A9A,color:#444444,stroke-dasharray: 3 3
+
+    subgraph "domain/ (models.h, control.h, waveform.h/.c, state_machine.h/.c, buffer.h/.c)"
+        MDL["Plain structs + enums&lt;br/&gt;(heart_rate_reading_t, control_opcode_t, ...)&lt;br/&gt;no framework knowledge"]
+        WGA["WaveformGenerator + StepCadenceModel&lt;br/&gt;(ported from firmware-simulator, algorithm-for-algorithm)"]
+        SMA["Connection state machine&lt;br/&gt;(IDLE/ADVERTISING/CONNECTED/STREAMING/RECONNECTING)"]
+        BUF["ReadingBuffer&lt;br/&gt;(fixed-capacity ring buffer, disconnect-buffering)"]
+    end
+    subgraph "application/sampling.c"
+        SUC["Periodic tick (esp_timer)&lt;br/&gt;+ Control Point opcode dispatch&lt;br/&gt;+ connection-event -&gt; state-machine driver"]
+    end
+    subgraph "adapters/ble_gatt_profile.c&lt;br/&gt;(this project's actual GATT profile)"
+        PROF["UUIDs, byte layouts, opcodes&lt;br/&gt;(Heart Rate/Battery/Wearable Activity)&lt;br/&gt;read/write callbacks per characteristic"]
+    end
+    subgraph "components/ble_peripheral_sdk/&lt;br/&gt;(reusable — zero product knowledge)"
+        SDK["GAP/GATT host bring-up, advertising,&lt;br/&gt;GAP event switch, config-driven&lt;br/&gt;GATT-table builder, generic notify()"]
+    end
+
+    MDL --&gt; WGA
+    MDL --&gt; SMA
+    MDL --&gt; BUF
+    WGA --&gt; SUC
+    SMA --&gt; SUC
+    BUF --&gt; SUC
+    SUC -->|"notify_heart_rate() etc."| PROF
+    PROF -->|"ble_peripheral_sdk_notify(handle, bytes)"| SDK
+    SDK -->|"generic read/write dispatch"| PROF
+    SDK <-->|"real NimBLE GAP/GATT calls"| RADIO(["ESP32-C6 BLE radio"])
+
+    class MDL,WGA,SMA,BUF domain
+    class SUC application
+    class PROF,SDK adapters
+</pre>
+        </div>
+        <figcaption>Fig. 9 — firmware-esp32's internal split: a reusable, product-agnostic BLE peripheral SDK underneath this project's own GATT profile</figcaption>
+      </figure>
+      <p style="max-width:var(--measure);"><strong>Notes:</strong></p>
+      <ul style="max-width:var(--measure);">
+        <li><code>ble_peripheral_sdk</code> has no central-role support (scan/connect-to-a-remote-peripheral) — this firmware never plays that role, so building it now would be reuse with zero current consumer.</li>
+        <li>Also deliberately not carried over from the reference reviewed: extended advertising with manufacturer data, transmit-power/pathloss reporting, and Secure Connections pairing — all genuine production needs a real deployed product would have, none of which this single, close-range demo device does. A disclosed scope gap, not an oversight.</li>
+        <li>Re-verified live after the refactor: reconnect (with buffered-reading flush), MTU negotiation, all five characteristic subscriptions, the post-connect connection-interval-widening request, and a real Control Point write/notify round-trip (the phone app's Activity-mode buttons) all confirmed working end to end against the same physical ESP32-C6 and iPhone.</li>
+      </ul>
+    </section>
+
+    <section id="s10">
+      <h2 class="section-title"><span class="num">10</span>Reading these diagrams</h2>
       <p>Solid arrows are the built (or, for §5, actually-happened) path; dotted arrows are upgrade-path or not-yet-built connections that show where they'll plug in without touching domain/application code. Dashed/grey boxes are explicitly M4/Flex and don't exist in the codebase today.</p>
     </section>
 

@@ -1,28 +1,21 @@
 /* Delivery layer / composition root — mirrors
  * firmware-simulator/delivery/cli.py's job: wire the adapter
- * (ble_gatt_server) to the application layer (sampling) and start
- * everything. Nothing below this file should need to change if the
- * transport or the sampling logic changes independently, same rule as
- * the Python simulator's cli.py.
+ * (ble_gatt_profile, built on the reusable ble_peripheral_sdk component)
+ * to the application layer (sampling) and start everything. Nothing
+ * below this file should need to change if the transport or the
+ * sampling logic changes independently, same rule as the Python
+ * simulator's cli.py.
  */
 #include "esp_log.h"
 #include "nvs_flash.h"
 
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
-#include "host/ble_hs.h"
-#include "services/gap/ble_svc_gap.h"
 
-#include "adapters/ble_gatt_server.h"
+#include "adapters/ble_gatt_profile.h"
 #include "application/sampling.h"
 
 static const char *TAG = "main";
-
-/* Matches the existing sim-device-001 convention used by the Python
- * simulator/backend/companion app throughout this project, so nothing
- * downstream needs a new device identifier just because the transport
- * changed from mock WebSocket to real BLE. */
-static const char *DEVICE_NAME = "sim-device-001";
 
 static void ble_host_task(void *param)
 {
@@ -44,8 +37,13 @@ void app_main(void)
 
     ESP_ERROR_CHECK(nimble_port_init());
 
-    ble_gatt_server_init(sampling_handle_control_write, sampling_handle_connection_event);
-    ble_svc_gap_device_name_set(DEVICE_NAME);
+    /* Device name is now part of ble_gatt_profile.c's own
+     * ble_peripheral_sdk_config_t (the "sim-device-001" convention lives
+     * there now, alongside the rest of this project's actual GATT
+     * profile) rather than a second, separate call here — one fewer
+     * thing this composition root needs to know about the BLE stack's
+     * internals. */
+    ble_gatt_profile_init(sampling_handle_control_write, sampling_handle_connection_event);
 
     sampling_init();
 

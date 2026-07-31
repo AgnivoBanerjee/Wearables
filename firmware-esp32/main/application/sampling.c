@@ -6,7 +6,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 
-#include "adapters/ble_gatt_server.h"
+#include "adapters/ble_gatt_profile.h"
 #include "domain/buffer.h"
 #include "domain/models.h"
 #include "domain/state_machine.h"
@@ -51,16 +51,16 @@ static void publish_reading(const buffered_reading_t *item)
 {
     switch (item->type) {
     case BUFFERED_HEART_RATE:
-        ble_gatt_server_notify_heart_rate(item->value.heart_rate);
+        ble_gatt_profile_notify_heart_rate(item->value.heart_rate);
         break;
     case BUFFERED_BATTERY:
-        ble_gatt_server_notify_battery(item->value.battery);
+        ble_gatt_profile_notify_battery(item->value.battery);
         break;
     case BUFFERED_STEP:
-        ble_gatt_server_notify_step_count(item->value.step);
+        ble_gatt_profile_notify_step_count(item->value.step);
         break;
     case BUFFERED_DEVICE_STATUS:
-        ble_gatt_server_notify_device_status(item->value.device_status);
+        ble_gatt_profile_notify_device_status(item->value.device_status);
         break;
     }
 }

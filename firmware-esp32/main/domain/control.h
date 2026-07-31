@@ -1,6 +1,6 @@
 /* Control Point commands — the domain-level meaning of an inbound write,
  * independent of its binary encoding. Mirrors
- * firmware-simulator/domain/control.py: the adapter (ble_gatt_server.c)
+ * firmware-simulator/domain/control.py: the adapter (ble_gatt_profile.c)
  * translates bytes into these before the application layer ever sees a
  * command, and translates a control_result_t back into bytes for the
  * response notification — domain/application here never touch bytes
@@ -27,7 +27,7 @@ typedef enum {
 
 /* Kept deliberately short: opcode(1) + result(1) + length-prefix(1) +
  * message must still fit the 20-byte usable MTU when framed as a Control
- * Point notification (adapters/ble_gatt_server.c) — same constraint
+ * Point notification (adapters/ble_gatt_profile.c) — same constraint
  * domain/control.py's ControlResult.message is held to in the simulator. */
 #define CONTROL_RESULT_MESSAGE_MAX 16
 
