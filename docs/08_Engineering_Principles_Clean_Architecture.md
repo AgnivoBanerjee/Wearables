@@ -55,26 +55,25 @@ A module is not "done" if its Domain layer imports anything from Adapters or fra
 
 ## 3. Applied per component
 
-### Firmware simulator
-- **Domain:** waveform generation (HR/step models), the connection state machine — pure functions/classes, no I/O.
-- **Application:** the sampling use case that ticks the domain logic on schedule and hands results to a port.
-- **Ports:** `ReadingsSink` (where generated readings go), `ClockSource` (real time vs. compressed playback time).
-- **Adapters (v1 → upgrade path):** WebSocket sink now → BLE peripheral sink later → embedded HAL (Zephyr/QEMU) later still. Each swap is a new adapter; the domain and use-case code doesn't change.
+### Firmware (`firmware-esp32/`, real ESP32-C6, embedded C)
+- **Domain (`domain/models.h`/`control.h`/`waveform.h`/`state_machine.h`/`.c`):** waveform generation (HR/step models), the connection state machine, plain structs/enums for readings and Control Point commands — pure C, no framework or NimBLE knowledge at all.
+- **Application (`application/sampling.c`):** ticks the domain logic on schedule, dispatches Control Point commands, hands results to the adapter layer below.
+- **Adapters — two layers, generic then product-specific:** `components/ble_peripheral_sdk/` (a reusable ESP-IDF component — NimBLE GAP/GATT bring-up, advertising, a config-driven GATT-table builder, zero knowledge of what a "heart rate" is) underneath `main/adapters/ble_gatt_profile.c` (this project's actual GATT profile — UUIDs, byte layouts, Control Point opcode meaning — built entirely against the SDK component's public header). This two-layer adapter split is itself a worked example of the rule: a second, different BLE peripheral product would replace only the product-specific file, reusing the generic component unmodified. See `docs/15_BLE_SDK_Deep_Dive.html` §7 for the full breakdown.
 
 ### SDK (added 2026-07-16, Milestone 3; codec split corrected 2026-07-24)
 A library, not a service, but the same split still pays off — it's what makes the "abstracts BLE" claim concrete rather than aspirational:
 - **Domain (`domain/models.js`):** the shape of a decoded reading — plain factory functions, no wire-format knowledge at all. (Wire encode/decode itself was originally misclassified as domain here; see below.)
 - **Adapters (`adapters/protocol.js`):** the actual GATT byte-packing — bytes in, a `domain/models.js` shape out, and back. This is adapter work, not domain, for the same reason `gatt_codec.py` is an adapter in firmware: the reason this file would ever change is "the wire format changed," not "a business rule changed."
-- **Adapters (`adapters/MockTransport.js`):** owns the WebSocket *and* calls `protocol.js`'s encode/decode directly — the `Transport` port it implements exchanges already-decoded readings and `ControlCommand`s, never raw bytes.
+- **Adapters (`adapters/BleTransportNative.js`):** owns the real `react-native-ble-manager` connection *and* calls `protocol.js`'s encode/decode directly — the `Transport` port it implements exchanges already-decoded readings and `ControlCommand`s, never raw bytes.
 - **Application (`WearableClient`, the facade):** orchestrates — takes an injected `Transport`, re-emits typed events to consumers, tracks per-characteristic `missedCount`. Touches no bytes and imports neither `protocol.js` nor `models.js`.
-- **Ports:** `Transport` (`connect`, `disconnect`, `write(ControlCommand)`, `onNotification(reading)`, `onDisconnect`).
-- **Adapters (v1 → upgrade path):** `MockTransport` now (talks to the firmware simulator's mocked-BLE endpoint) → `BleTransport` later (Web Bluetooth or a native BLE library) — same port, `WearableClient`'s code doesn't change.
-- **The correction itself is a live example of §2's two tests catching a real violation**: `protocol.js` living in `domain/` was fine on its own, but once it moved to `adapters/` (matching `gatt_codec.py`), `WearableClient` calling it directly became "application importing a concrete adapter" — caught and fixed by pushing encode/decode into `MockTransport`. See `09_Block_Diagrams.html` §8 for the full before/after.
+- **Ports:** `Transport` (`connect`, `disconnect`, `write(ControlCommand)`, `onNotification(reading)`, `onDisconnect`) — the same port that once let a mock WebSocket transport and a Web Bluetooth transport stand in during earlier milestones; both were removed once `BleTransportNative.js` was hardware-verified and nothing else in the project used them.
+- **The correction itself is a live example of §2's two tests catching a real violation**: `protocol.js` living in `domain/` was fine on its own, but once it moved to `adapters/` (matching the firmware's own adapter split), `WearableClient` calling it directly became "application importing a concrete adapter" — caught and fixed by pushing encode/decode into the transport adapter. See `09_Block_Diagrams.html` §8 for the full before/after.
 
-### Companion app
-- **Domain/Application:** view-state logic (`liveViewState.js` — currentHr/todaySteps/batteryPercent/connectionStatus) — independent of how data arrives or how it's rendered.
-- **Ports:** `DeviceConnection` (a data source — as of M3, backed by the SDK rather than a raw WebSocket), `BackendClient` (the API).
-- **Adapters (v1 → upgrade path):** WebSocket-to-simulator direct (M1, retired in M3) → SDK-backed connection (`wearableClientDeviceConnection.js`, M3 on) → REST-to-backend (M2). UI components are delivery-layer only: dumb, swappable independent of the state logic — including the full visual redesign done 2026-07-24, which touched only `delivery/` and `index.css`.
+### Companion app (`companion-app-native/`, React Native)
+- **Domain/Application (`companion-core/`, a shared sibling package):** view-state logic (`liveViewState.js` — currentHr/todaySteps/batteryPercent/connectionStatus) — independent of how data arrives or how it's rendered.
+- **Ports:** `DeviceConnection` (a data source, backed by the SDK), `BackendClient` (the API).
+- **Adapters:** `nativeDeviceConnection.js` (wraps the SDK's `WearableClient` + `createBleTransportNative()`), `backendClient.js` (REST to the backend).
+- **Delivery:** RN screens/components only — dumb, swappable independent of the state logic; the same visual language (per-metric accent colors, pulse ring, sparkline) was ported here from an earlier web app using RN primitives without touching `domain`/`application` at all.
 
 ### Backend
 - **Domain:** entities (`Reading`, `Device`) and business rules (`validate_reading` — range/plausibility checks) — no DB or HTTP code at all. (`Alert` and threshold/aggregate rules are M4/Flex, not built.)

@@ -1,10 +1,9 @@
 /* Control Point commands — the domain-level meaning of an inbound write,
- * independent of its binary encoding. Mirrors
- * firmware-simulator/domain/control.py: the adapter (ble_gatt_profile.c)
+ * independent of its binary encoding. The adapter (ble_gatt_profile.c)
  * translates bytes into these before the application layer ever sees a
  * command, and translates a control_result_t back into bytes for the
  * response notification — domain/application here never touch bytes
- * directly, same rule as the Python simulator's application/sampling.py.
+ * directly.
  */
 #ifndef DOMAIN_CONTROL_H
 #define DOMAIN_CONTROL_H

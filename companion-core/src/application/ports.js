@@ -2,8 +2,8 @@
  * Ports — contracts the application layer needs from the outside world.
  * JS has no interfaces, so these are documentation the adapters are
  * written against (structurally the same idea as the Protocol classes in
- * backend/application/ports.py and firmware-simulator/application/ports.py)
- * rather than an enforced type. useLiveView.js never imports a concrete
+ * backend/application/ports.py) rather than an enforced type.
+ * useLiveView.js never imports a concrete
  * adapter — only these shapes, injected by the composition root
  * (delivery/App.jsx).
  */

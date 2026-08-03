@@ -10,9 +10,9 @@ const { ControlResponse } = wearable.control
  * WearableClient's orchestration can be tested in isolation. Per the port
  * contract, a Transport hands WearableClient decoded readings and takes
  * semantic ControlCommands, never raw bytes — this fake decodes test
- * fixtures itself (dropping malformed ones) to behave exactly like the
- * real MockTransport would, so tests can still build fixtures as raw
- * wire frames without WearableClient ever seeing one. */
+ * fixtures itself (dropping malformed ones) to behave exactly like a
+ * real Transport implementation would, so tests can still build fixtures
+ * as raw wire frames without WearableClient ever seeing one. */
 function createFakeTransport() {
   let notificationCallback = null
   let disconnectCallback = null
@@ -44,7 +44,7 @@ function createFakeTransport() {
       try {
         reading = decode(bytes)
       } catch {
-        return // matches MockTransport: a malformed frame never reaches WearableClient
+        return // matches a real Transport: a malformed frame never reaches WearableClient
       }
       notificationCallback(reading)
     },

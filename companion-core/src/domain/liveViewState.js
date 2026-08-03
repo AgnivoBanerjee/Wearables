@@ -6,7 +6,7 @@
  * this against the outside world.
  *
  * Reading shapes on the wire, keyed by `characteristic`
- * (firmware-simulator/domain/models.py):
+ * (see sdk/src/domain/models.js for the decoded shapes):
  *   heart_rate:    { value, unit, ... }
  *   step_count:    { cumulative, delta, ... }
  *   battery_level: { percent, unit, ... }

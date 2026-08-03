@@ -1,10 +1,9 @@
 /* Adapter: this project's actual GATT profile — the product-specific
  * layer built on top of the generic, reusable ble_peripheral_sdk
- * component (components/ble_peripheral_sdk/). Owns the exact same
- * protocol as firmware-simulator/adapters/gatt_codec.py + docs/03 §4
- * (same service/characteristic UUIDs, same byte layouts, same MTU=20
- * ceiling) so the SDK's decode logic doesn't need to know or care
- * whether it's talking to the mock WebSocket transport or this real one.
+ * component (components/ble_peripheral_sdk/). Owns the protocol
+ * specified in docs/15_BLE_SDK_Deep_Dive.html §2 (same service/
+ * characteristic UUIDs, same byte layouts, same MTU=20 ceiling) so the
+ * SDK's decode logic has one real transport to speak to: this one.
  *
  * What lives here vs. in ble_peripheral_sdk: this file owns the UUIDs,
  * the wire byte layout of every characteristic's value, and what an
@@ -15,15 +14,12 @@
  * A second, different BLE peripheral product would replace this file
  * entirely while reusing that component unchanged.
  *
- * One real difference from the mock transport, worth being explicit
- * about: gatt_codec.py's `_frame()` prefixes every message with a
- * 1-byte characteristic ID, because the mock transport multiplexes every
- * characteristic over one WebSocket. Real BLE never needs that — the ATT
- * protocol already identifies which characteristic a notification is
- * for by its handle (implicit from which characteristic you subscribed
- * to). So this adapter's payloads are exactly the per-characteristic
- * layout from docs/03 §4.1 plus the seq extension — no characteristic-ID
- * byte anywhere here.
+ * Real BLE never needs an explicit characteristic-ID byte on the wire —
+ * the ATT protocol already identifies which characteristic a
+ * notification is for by its handle (implicit from which characteristic
+ * you subscribed to). So this adapter's payloads are exactly the
+ * per-characteristic layout from docs/15_BLE_SDK_Deep_Dive.html §2 plus
+ * the seq extension — no characteristic-ID byte anywhere here.
  */
 #ifndef ADAPTERS_BLE_GATT_PROFILE_H
 #define ADAPTERS_BLE_GATT_PROFILE_H
@@ -34,12 +30,13 @@
 /* Port-like callback the application layer registers to handle inbound
  * Control Point writes. This adapter decodes the raw bytes into
  * (opcode, params) and calls this handler with them already parsed as
- * far as the wire format goes — mirrors the direction of
- * firmware-simulator's ConnectionEvents port (adapter -> application,
- * application never touches bytes). The *meaning* of params (e.g. the
- * float multiplier for SET_PLAYBACK_SPEED) is still decoded on the
- * application side, same split as domain/control.py's dataclasses being
- * constructed in gatt_codec.py but interpreted in application/sampling.py. */
+ * far as the wire format goes — the same ConnectionEvents port shape
+ * used throughout this codebase (adapter -> application, application
+ * never touches bytes). The *meaning* of params (e.g. the float
+ * multiplier for SET_PLAYBACK_SPEED) is still decoded on the
+ * application side: the adapter (ble_gatt_profile.c) constructs
+ * domain/control.h's structs, but application/sampling.c is what
+ * interprets them. */
 typedef control_result_t (*control_write_handler_t)(
     control_opcode_t opcode, const uint8_t *params, uint16_t params_len);
 

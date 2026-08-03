@@ -1,10 +1,10 @@
 /**
- * Binary GATT wire encoding/decoding — mirrors
- * firmware-simulator/adapters/gatt_codec.py byte-for-byte (same
+ * Binary GATT wire encoding/decoding — matches
+ * firmware-esp32/main/adapters/ble_gatt_profile.c byte-for-byte (same
  * characteristic IDs, same struct layouts, same opcodes). Duplicated
  * intentionally rather than shared: a real device's C firmware and a real
  * phone SDK are two independent implementations of one spec, not one
- * codebase — this is that split, just with Python standing in for C.
+ * codebase.
  *
  * This is the SDK's adapter: it translates raw bytes into the shapes
  * domain/models.js defines, the same relationship gatt_codec.py has with
@@ -13,8 +13,9 @@
  * this file would ever need to change is "the wire format changed," not
  * "a business rule changed," which is what puts it here instead.
  *
- * `ts` is not stamped here — the GATT profile (docs/03 §4.1) never
- * encodes a timestamp, matching real BLE (a phone timestamps on arrival;
+ * `ts` is not stamped here — the GATT profile
+ * (docs/15_BLE_SDK_Deep_Dive.html §2) never encodes a timestamp, matching
+ * real BLE (a phone timestamps on arrival;
  * it doesn't trust a device wall-clock it can't verify). That stamping
  * happens in application/WearableClient.js at the point a decoded
  * reading is about to be emitted, not during wire translation.
@@ -43,7 +44,8 @@ export const CHARACTERISTIC_DEVICE_STATUS = 0x04
 export const CHARACTERISTIC_CONTROL_POINT = 0x05
 
 // Usable bytes after BLE's 3-byte ATT header on the default (un-negotiated)
-// 23-byte MTU — same ceiling firmware-simulator's gatt_codec.py enforces.
+// 23-byte MTU — same ceiling the real ESP32 firmware's protocol enforces
+// (see docs/15_BLE_SDK_Deep_Dive.html §13 for the byte-budget math).
 export const MTU = 20
 
 const STATUS_NAMES = {

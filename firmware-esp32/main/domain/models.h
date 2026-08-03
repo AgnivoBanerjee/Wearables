@@ -1,15 +1,15 @@
 /* Value shapes this firmware produces, over real BLE.
  *
- * Mirrors firmware-simulator/domain/models.py exactly — same fields, same
- * per-characteristic `seq`, same DeviceStatus enum (minus DISCONNECTED,
- * which has no wire code there either: by definition no connected client
- * is ever present to observe it). Domain owns *what a reading means*;
- * the wire encoding is the adapter's job (adapters/ble_gatt_profile.c),
- * same split as the Python simulator.
+ * Originally ported from an earlier Python prototype (since removed):
+ * same fields, same per-characteristic `seq`, same DeviceStatus enum
+ * (minus DISCONNECTED, which has no wire code either: by definition no
+ * connected client is ever present to observe it). Domain owns *what a
+ * reading means*; the wire encoding is the adapter's job
+ * (adapters/ble_gatt_profile.c).
  *
  * No dynamic allocation, no variable-length fields — fixed-shape structs
- * only. On a memory-constrained MCU this isn't a style preference the way
- * it was in the Python simulator (docs/03 §7); it's a real constraint.
+ * only. On a memory-constrained MCU this isn't a style preference; it's
+ * a real constraint.
  */
 #ifndef DOMAIN_MODELS_H
 #define DOMAIN_MODELS_H

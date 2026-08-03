@@ -65,9 +65,16 @@ function fireValue(event) {
 // before calling scan(), a real scan-result callback is always safe to
 // fire right after this resolves.
 async function waitForScanStart() {
+  await waitForScanCallCount(1)
+}
+
+// Generalizes waitForScanStart to any call number, so a test can drive
+// connect()'s scan-retry loop (SCAN_ATTEMPTS in BleTransportNative.js)
+// attempt by attempt, firing a fresh stopScan for each one.
+async function waitForScanCallCount(n) {
   const deadline = Date.now() + 5000
-  while (BleManager.scan.mock.calls.length === 0) {
-    if (Date.now() > deadline) throw new Error('scan never started')
+  while (BleManager.scan.mock.calls.length < n) {
+    if (Date.now() > deadline) throw new Error(`scan() never reached call #${n}`)
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
 }
@@ -141,15 +148,23 @@ describe('createBleTransportNative', () => {
   )
 
   it(
-    'times out if the scan window closes with no match',
+    'retries the scan a few times, then times out only if every attempt closes with no match',
     async () => {
+      // A single missed scan window is common enough on real hardware
+      // (see BleTransportNative.js's SCAN_ATTEMPTS comment) that connect()
+      // retries a few times before giving up — drive all of them here,
+      // each with its own fresh stopScan, rather than asserting on the
+      // very first attempt alone.
       const transport = createBleTransportNative()
       const connectPromise = transport.connect('sim-device-001')
-      await waitForScanStart()
 
-      fireStopScan()
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await waitForScanCallCount(attempt)
+        fireStopScan()
+      }
 
       await expect(connectPromise).rejects.toThrow(/no advertisement/)
+      expect(BleManager.scan).toHaveBeenCalledTimes(3)
     },
     10000,
   )

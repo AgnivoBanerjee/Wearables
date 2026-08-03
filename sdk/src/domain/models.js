@@ -1,7 +1,7 @@
 /**
  * Domain models — the shape of a decoded reading, independent of how it
- * arrived on the wire. Mirrors firmware-simulator/domain/models.py's
- * dataclasses (HeartRateReading, StepReading, BatteryLevel,
+ * arrived on the wire. Structurally the same fields as the firmware's own
+ * domain/models.h (HeartRateReading, StepReading, BatteryLevel,
  * DeviceStatusReading), with one honest difference: firmware's models
  * carry `device_id` and `ts` because firmware *generates* a reading with
  * both already known at creation time. These shapes describe what

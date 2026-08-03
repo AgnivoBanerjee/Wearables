@@ -1,10 +1,11 @@
 /**
  * BleTransportNative — implements the Transport port (../application/ports.js)
- * over react-native-ble-manager, for companion-app-native. Same port, same
- * WearableClient, same protocol.js decode/encode functions as
- * BleTransport.js (the Web Bluetooth adapter) — this is the third
- * independent Transport implementation (mock, Web Bluetooth, native), not
- * a rewrite of the second.
+ * over react-native-ble-manager, for companion-app-native. The one real
+ * Transport implementation left in this SDK: a mock WebSocket transport
+ * and a Web Bluetooth transport adapter both existed during M1-M3's
+ * mocked-chain era and were removed once this one was verified
+ * against real hardware — see the journey log's 2026-07-31 compaction
+ * pass entry.
  *
  * NOT exported from ./index.js's shared barrel, on purpose: react-native-
  * ble-manager is a native module with no meaning outside a real React
@@ -29,12 +30,10 @@
  * native-ble-manager declares a real `codegenConfig` (a genuine TurboModule
  * spec, `BleManagerSpec`), which is the actual fix — not a workaround.
  *
- * NOT YET VERIFIED AGAINST REAL HARDWARE OR A REAL DEVICE BUILD: written
- * against react-native-ble-manager's documented API and the exact byte
- * layout/UUIDs already flashed onto the ESP32 (adapters/ble_gatt_server.c)
- * — same "not yet hardware-verified" disclosure this project already uses
- * for BleTransport.js and the ESP32 firmware itself until each was
- * actually run for real.
+ * Written against react-native-ble-manager's documented API and the
+ * exact byte layout/UUIDs flashed onto the ESP32
+ * (adapters/ble_gatt_profile.c) — since verified live against the
+ * physical hardware (see the journey log's 2026-07-31 entries).
  */
 import BleManager from 'react-native-ble-manager'
 import {
@@ -62,13 +61,27 @@ import {
 import { ConnectionError, TimeoutError } from '../errors.js'
 
 // Real BLE connect + scan + service discovery is a multi-step radio
-// negotiation, not an instant WebSocket open — same generosity
-// BleTransport.js applies. Longer than BleTransport.js's 8s: on a
-// first-ever launch this can also be blocked on the user answering iOS's
-// Bluetooth permission dialog, a human-timescale wait Web Bluetooth's own
-// gesture-driven prompt doesn't have an equivalent of.
-const CONNECT_TIMEOUT_MS = 15000
+// negotiation, generous on purpose: on a first-ever launch this can also
+// be blocked on the user answering iOS's Bluetooth permission dialog, a
+// human-timescale wait a gesture-driven Web Bluetooth prompt (the
+// since-removed Web Bluetooth adapter's approach) never had to budget for.
+// Raised from 15000 (2026-08-03): live testing repeatedly hit real,
+// transient single-scan misses (a whole SCAN_SECONDS window with zero
+// onDiscoverPeripheral events at all, not just a name mismatch — root
+// causes varied: iOS Low Power Mode, a stale native BLE stack after many
+// connect cycles, and at least one unexplained one-off) plus retrieveServices()
+// + subscribe alone observed taking ~11-15s on a slow connection. A single
+// 15s ceiling left no room for a scan retry AND a slow-but-real GATT
+// sequence; 40s comfortably covers SCAN_ATTEMPTS's worst case plus that.
+const CONNECT_TIMEOUT_MS = 40000
 const SCAN_SECONDS = 6
+// A single missed scan window is common enough in practice (see above)
+// that treating it as a hard failure was the wrong default — most of the
+// time, scanning again immediately succeeds. Retrying here, inside the
+// SDK's own connect(), means every consumer (this app, any future one)
+// gets this resilience for free rather than each having to build its own
+// retry-on-"disconnected" loop around a flaky single attempt.
+const SCAN_ATTEMPTS = 3
 
 const CONTROL_ENCODERS = {
   setPlaybackSpeed: (params) => encodeSetPlaybackSpeed(params.multiplier),
@@ -232,8 +245,16 @@ export function createBleTransportNative(onDebug = () => {}) {
         await ensureStarted(onDebug)
 
         onDebug('scanning...')
-        const peripheral = await scanForDevice(deviceId, onDebug)
-        if (!peripheral) throw new TimeoutError(`no advertisement from ${deviceId} within ${SCAN_SECONDS}s`)
+        let peripheral = null
+        for (let attempt = 1; attempt <= SCAN_ATTEMPTS && !peripheral; attempt++) {
+          if (attempt > 1) onDebug(`no match yet, scan attempt ${attempt}/${SCAN_ATTEMPTS}`)
+          peripheral = await scanForDevice(deviceId, onDebug)
+        }
+        if (!peripheral) {
+          throw new TimeoutError(
+            `no advertisement from ${deviceId} after ${SCAN_ATTEMPTS} scan attempts (${SCAN_ATTEMPTS * SCAN_SECONDS}s total)`,
+          )
+        }
         peripheralId = peripheral.id
         onDebug(`found peripheral id=${peripheralId}`)
 
@@ -282,7 +303,7 @@ export function createBleTransportNative(onDebug = () => {}) {
       // own startNotification() above has enabled that characteristic's
       // CCCD, so NimBLE silently drops it (no error either side). The
       // firmware's own access_device_status GATT read handler
-      // (ble_gatt_server.c) exists as the documented fallback for exactly
+      // (ble_gatt_profile.c) exists as the documented fallback for exactly
       // this: read the characteristic's current value once, right after
       // subscribing, instead of only ever waiting on a notification that
       // already fired before we could hear it.
@@ -338,10 +359,11 @@ export function createBleTransportNative(onDebug = () => {}) {
       if (!peripheralId) throw new ConnectionError('not connected')
       const encode = CONTROL_ENCODERS[command.name]
       if (!encode) throw new Error(`unknown control command: ${command.name}`)
-      // Strip the mock transport's characteristic-ID byte back off before
-      // writing — real BLE addresses the Control Point characteristic
-      // directly by its GATT handle, not a leading payload byte; same
-      // reasoning as BleTransport.js's write().
+      // encode() still frames the payload with a leading characteristic-ID
+      // byte (protocol.js is shared wire-format code); strip it back off
+      // before writing — real BLE addresses the Control Point
+      // characteristic directly by its GATT handle, not a leading
+      // payload byte.
       const framed = encode(command.params ?? {})
       const payload = Array.from(framed.slice(1))
       await BleManager.writeWithoutResponse(peripheralId, WEARABLE_ACTIVITY_SERVICE, CONTROL_POINT_CHARACTERISTIC, payload)

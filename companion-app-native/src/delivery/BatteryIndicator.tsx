@@ -2,9 +2,10 @@ import { StyleSheet, Text, View } from 'react-native'
 import { BatteryIcon } from './icons'
 import { useTheme } from './theme'
 
-// Deliberately a small top-bar chip, not a stat-card — same reasoning as
-// companion-app/src/delivery/BatteryIndicator.jsx: battery is a device
-// status, not a health metric a user watches the way they watch HR/steps.
+// Deliberately a small top-bar chip, not a stat-card — the same
+// reasoning an earlier web app's BatteryIndicator.jsx used: battery is a
+// device status, not a health metric a user watches the way they watch
+// HR/steps.
 export function BatteryIndicator({ percent }: { percent: number | null }) {
   const theme = useTheme()
   if (percent == null) return null

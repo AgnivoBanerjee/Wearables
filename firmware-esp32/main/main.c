@@ -1,10 +1,8 @@
-/* Delivery layer / composition root — mirrors
- * firmware-simulator/delivery/cli.py's job: wire the adapter
+/* Delivery layer / composition root: wire the adapter
  * (ble_gatt_profile, built on the reusable ble_peripheral_sdk component)
  * to the application layer (sampling) and start everything. Nothing
  * below this file should need to change if the transport or the
- * sampling logic changes independently, same rule as the Python
- * simulator's cli.py.
+ * sampling logic changes independently.
  */
 #include "esp_log.h"
 #include "nvs_flash.h"

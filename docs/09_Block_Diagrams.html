@@ -173,15 +173,13 @@
   <aside class="sidebar" id="toc-sidebar">
     <nav class="toc" aria-label="Table of contents">
       <a href="#s1"><span class="n">01</span>System-level flow</a>
-      <a href="#s2"><span class="n">02</span>Firmware internal</a>
-      <a href="#s3"><span class="n">03</span>Companion app internal</a>
-      <a href="#s4"><span class="n">04</span>Backend internal</a>
-      <a href="#s5"><span class="n">05</span>Worked example: real bug</a>
-      <a href="#s6"><span class="n">06</span>M1 model inventory</a>
-      <a href="#s7"><span class="n">07</span>M2 model inventory</a>
-      <a href="#s8"><span class="n">08</span>SDK internal</a>
-      <a href="#s9"><span class="n">09</span>Real firmware (ESP32) internal</a>
-      <a href="#s10"><span class="n">10</span>Reading these diagrams</a>
+      <a href="#s2"><span class="n">02</span>Backend internal</a>
+      <a href="#s3"><span class="n">03</span>Worked example: real bug</a>
+      <a href="#s4"><span class="n">04</span>M1 model inventory</a>
+      <a href="#s5"><span class="n">05</span>M2 model inventory</a>
+      <a href="#s6"><span class="n">06</span>SDK internal</a>
+      <a href="#s7"><span class="n">07</span>Real firmware (ESP32) internal</a>
+      <a href="#s8"><span class="n">08</span>Reading these diagrams</a>
     </nav>
     <div class="legend">
       <h2>Layer legend</h2>
@@ -202,8 +200,9 @@
 
     <section id="s1">
       <h2 class="section-title"><span class="num">01</span>System-level data flow</h2>
-      <p><strong>Updated 2026-07-16 (M3):</strong> the SDK is now a real box, not a label on the WebSocket link — see §8 for its internals.</p>
-      <p><strong>Corrected 2026-07-24:</strong> this diagram previously drew the M4 chain (daily aggregate job, threshold rules, an alerts store, a Trends/Alerts UI) as solid, already-built boxes. None of that exists — only M1–M3 is real (Onboarding + Live screens; <code>POST /ingest</code> + <code>GET /readings</code>, nothing else). Redrawn to show only what's built as solid, with the M4 additions as dotted upgrade-path boxes per §9's convention.</p>
+      <p><strong>Updated 2026-07-16 (M3):</strong> the SDK is now a real box, not a label on the WebSocket link — see §6 for its internals.</p>
+      <p><strong>Corrected 2026-07-24:</strong> this diagram previously drew the M4 chain (daily aggregate job, threshold rules, an alerts store, a Trends/Alerts UI) as solid, already-built boxes. None of that exists — only M1–M3 is real (Onboarding + Live screens; <code>POST /ingest</code> + <code>GET /readings</code>, nothing else). Redrawn to show only what's built as solid, with the M4 additions as dotted upgrade-path boxes per §8's convention.</p>
+      <p><strong>Redrawn 2026-07-31 (compaction pass):</strong> this diagram previously drew the mocked chain (a Python firmware simulator, a mock WebSocket transport, a web companion app) as the system's solid, built path — accurate for M1–M3, but both of those components were later replaced by real hardware and then removed entirely. Redrawn to show the real chain that actually exists today: <code>firmware-esp32/</code> over genuine Bluetooth to <code>companion-app-native/</code>.</p>
     </section>
 
     <section id="s1b" class="wide" style="margin-top:-2rem;">
@@ -218,22 +217,22 @@ flowchart LR
     classDef delivery fill:#E6EAF0,stroke:#4A5C78,color:#2E3A4D,stroke-width:1.5px
     classDef future fill:#F2F2F2,stroke:#9A9A9A,color:#666666,stroke-dasharray: 3 3
 
-    subgraph DEV["Firmware Simulator (Device)"]
+    subgraph DEV["Firmware (firmware-esp32/, real ESP32-C6)"]
         WG["Waveform Generator (domain)"] --&gt; SM["Connection State Machine (domain)"]
         SM --&gt; UC1["Sampling Use Case (application)"]
-        UC1 --&gt; SINK["Mock-BLE Sink (adapter)&lt;br/&gt;real GATT profile, mocked radio"]
+        UC1 --&gt; SINK["ble_gatt_profile.c (adapter)&lt;br/&gt;real GATT profile, real NimBLE radio"]
     end
 
-    SINK --&gt;|"binary GATT payloads&lt;br/&gt;(docs/03 §4)"| SDK
+    SINK --&gt;|"real Bluetooth&lt;br/&gt;(docs/15 §3)"| SDK
 
     subgraph SDKX["SDK (sdk/)"]
-        SDK["MockTransport (adapter)&lt;br/&gt;owns encode/decode too"] --&gt; WC["WearableClient (application/facade)"]
+        SDK["BleTransportNative (adapter)&lt;br/&gt;owns encode/decode too"] --&gt; WC["WearableClient (application/facade)"]
     end
 
     WC --&gt;|"typed events: heartRate,&lt;br/&gt;stepCount, batteryLevel, ..."| CONN
 
-    subgraph APPX["Companion App (Pulse)"]
-        CONN["wearableClientDeviceConnection&lt;br/&gt;(adapter, wraps WearableClient)"] --&gt; VS["LiveViewState (domain/application)"]
+    subgraph APPX["Companion App (companion-app-native)"]
+        CONN["nativeDeviceConnection&lt;br/&gt;(adapter, wraps WearableClient)"] --&gt; VS["LiveViewState (companion-core, domain/application)"]
         VS --&gt; UI["Onboarding / Live UI (delivery)"]
     end
 
@@ -259,139 +258,16 @@ flowchart LR
     class AGGJOB,RULES,ALERTS,TRENDSUI future
 </pre>
         </div>
-        <figcaption>Fig. 1 — system-level data flow; dashed boxes are M4/Flex, not built</figcaption>
+        <figcaption>Fig. 1 — system-level data flow (real hardware chain); dashed boxes are M4/Flex, not built</figcaption>
       </figure>
     </section>
 
     <section id="s2">
-      <h2 class="section-title"><span class="num">02</span>Firmware simulator — internal blocks</h2>
-      <p><strong>Updated 2026-07-22 (M3.1):</strong> the wire contract is now the real GATT profile (<code>docs/03</code> §4) — binary frames via <code>gatt_codec.py</code>, not JSON — and the Control Point write path is real (was a no-op through M1/M2).</p>
-      <p><strong>Updated 2026-07-24:</strong> <code>mock_ble_sink.py</code> used to import <code>SamplingUseCase</code> concretely to call <code>on_client_connected</code>/<code>on_client_disconnected</code>/<code>handle_control</code> — an adapter depending on a concrete application class instead of a port, the same class of gap fixed twice before in the companion app, just running in the reverse direction (adapter → application instead of application → adapter). Fixed by adding a <code>ConnectionEvents</code> port; <code>SamplingUseCase</code> satisfies it structurally (no inheritance needed, per <code>Protocol</code>), and the adapter now type-hints against the port.</p>
-      <p><strong>Updated 2026-07-24 (later the same day):</strong> added <code>SetActivityModeCommand</code> (opcode <code>0x04</code>) — the live demo control panel's Workout/Rest/Sleep buttons. <code>handle_control</code> calls <code>WaveformGenerator.set_forced_mode(mode)</code> directly, overriding the natural probabilistic activity epochs; <code>StepCadenceModel</code> needed no changes at all, since it already reads <code>waveform.is_active</code> externally.</p>
-      <p><strong>Updated 2026-07-31:</strong> the diagram below's dashed "A2: BLE Peripheral Sink (future)" box is no longer future — it's built, hardware-verified, and now has its own dedicated internal diagram: §9.</p>
-      <p><strong>Updated 2026-07-31 (later the same day):</strong> <code>CODEC</code> ("gatt_codec.py") is no longer entirely hand-packed binary — Control Point's encode/decode now goes through a real protobuf schema (<code>proto/control.proto</code>, generated Python bindings in <code>control_pb2.py</code>), the third independent implementation of that schema alongside the real ESP32 firmware (nanopb, §9) and the JS SDK (protobufjs, §8). Heart Rate/Battery/Step Count/Device Status stay exactly as drawn. This wasn't optional scope creep: <code>MockTransport.js</code> shares the SDK's Control Point encoders with the real-BLE transports, so this simulator's decoder had to speak the same new wire format or the mocked demo's Activity buttons would silently stop working. Full writeup: <code>docs/15_BLE_SDK_Deep_Dive.html</code> §13.</p>
+      <h2 class="section-title"><span class="num">02</span>Backend — internal blocks</h2>
+      <p><strong>Corrected 2026-07-24:</strong> this diagram previously showed <code>/aggregates</code>, <code>/alerts</code>, <code>ComputeDailyAggregate</code>, <code>ListAlerts</code>, and an <code>AlertsRepository</code> — none of that is built, and it contradicted §5 (the actual M2 model inventory), which already drew the real picture. Brought in line with §5.</p>
     </section>
 
     <section id="s2b" class="wide" style="margin-top:-2rem;">
-      <figure class="diagram">
-        <div class="mermaid-card">
-<pre class="mermaid">
-%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'17px', 'primaryTextColor':'#101820', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'tertiaryColor':'#FBFCFC'}, 'flowchart': {'nodeSpacing': 40, 'rankSpacing': 65, 'padding': 12}}}%%
-flowchart TB
-    classDef domain fill:#E3F3F4,stroke:#0F7B8A,color:#0B4A52,stroke-width:1.5px
-    classDef application fill:#F7E7E5,stroke:#B4483F,color:#7A2F29,stroke-width:1.5px
-    classDef adapters fill:#F3EAD4,stroke:#96721E,color:#5E4713,stroke-width:1.5px
-    classDef port fill:#F2F2F2,stroke:#9A9A9A,color:#444444,stroke-dasharray: 3 3
-
-    subgraph Domain
-        WGA["Waveform Generator&lt;br/&gt;(HR + step models,&lt;br/&gt;+ set_forced_mode for demo control)"]
-        SMA["State Machine&lt;br/&gt;(idle/advertising/connected/streaming)"]
-        CTL["Control commands&lt;br/&gt;(SetPlaybackSpeed/RequestSync/&lt;br/&gt;OtaStub/SetActivityMode)"]
-    end
-    subgraph Application
-        SUC["Sampling Use Case&lt;br/&gt;(ticks domain on schedule,&lt;br/&gt;stamps per-characteristic seq,&lt;br/&gt;emits DeviceStatusReading on transitions)"]
-        HC["on_client_connected / on_client_disconnected /&lt;br/&gt;handle_control(command) -&gt; ControlResult"]
-    end
-    subgraph "Ports (interfaces)"
-        P1["ReadingsSink&lt;br/&gt;(use case -&gt; adapter)"]
-        P2["ClockSource&lt;br/&gt;(+ set_speed, runtime-adjustable)"]
-        P3["ConnectionEvents&lt;br/&gt;(adapter -&gt; use case)"]
-    end
-    subgraph "Adapters (v1 → future)"
-        CODEC["gatt_codec.py&lt;br/&gt;(binary encode/decode, MTU=20 enforced)"]
-        A1["MockBleReadingsSink (v1)&lt;br/&gt;binary frames + Control Point request/response"]
-        A2["BLE Peripheral Sink (future)"]
-        A3["Embedded HAL / Zephyr (future)"]
-    end
-
-    WGA --&gt; SUC
-    SMA --&gt; SUC
-    CTL --&gt; HC
-    HC -->|"set_forced_mode(mode)"| WGA
-    SUC --&gt; P1
-    SUC --&gt; P2
-    HC -.->|implements| P3
-    P1 --&gt; A1
-    P1 -.-> A2
-    P1 -.-> A3
-    A1 --&gt; CODEC
-    A1 -->|calls, typed against the port| P3
-
-    class WGA,SMA,CTL domain
-    class SUC,HC application
-    class P1,P2,P3 port
-    class CODEC,A1,A2,A3 adapters
-</pre>
-        </div>
-        <figcaption>Fig. 2 — firmware simulator internals; the two ports run in opposite directions (<code>ReadingsSink</code> app→adapter, <code>ConnectionEvents</code> adapter→app)</figcaption>
-      </figure>
-    </section>
-
-    <section id="s3">
-      <h2 class="section-title"><span class="num">03</span>Companion app — internal blocks</h2>
-      <p><strong>Corrected 2026-07-24:</strong> this diagram previously showed a stale <code>WebSocket-to-Simulator (M1)</code> adapter (retired in M3.3) and a Trends/Alerts screen pair that were never built. Only two screens exist: Onboarding and Live.</p>
-      <p><strong>Updated 2026-07-30:</strong> <code>liveViewState.js</code>, <code>readingBatcher.js</code>, and <code>useLiveView.js</code>/<code>ports.js</code> moved out of this app into a new sibling package, <code>companion-core/</code> — both <code>companion-app</code> (web) and the new <code>companion-app-native/</code> (React Native, started the same day) consume the same domain/application code unchanged, only swapping <code>adapters/</code> and <code>delivery/</code>. This isn't the firmware/SDK-style "independent implementations of one spec" duplication (§8 below) — web and native React share the same language and reconciler, just a different renderer, so the logic is genuinely one implementation, shared, not two written to agree.</p>
-    </section>
-
-    <section id="s3b" class="wide" style="margin-top:-2rem;">
-      <figure class="diagram">
-        <div class="mermaid-card">
-<pre class="mermaid">
-%%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'17px', 'primaryTextColor':'#101820', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'tertiaryColor':'#FBFCFC'}, 'flowchart': {'nodeSpacing': 40, 'rankSpacing': 65, 'padding': 12}}}%%
-flowchart TB
-    classDef domain fill:#E3F3F4,stroke:#0F7B8A,color:#0B4A52,stroke-width:1.5px
-    classDef adapters fill:#F3EAD4,stroke:#96721E,color:#5E4713,stroke-width:1.5px
-    classDef delivery fill:#E6EAF0,stroke:#4A5C78,color:#2E3A4D,stroke-width:1.5px
-    classDef port fill:#F2F2F2,stroke:#9A9A9A,color:#444444,stroke-dasharray: 3 3
-
-    subgraph "companion-core/ (shared package, since 2026-07-30)"
-        VSA["liveViewState.js + readingBatcher.js&lt;br/&gt;(currentHr, todaySteps, batteryPercent,&lt;br/&gt;connectionStatus, lastUpdated)"]
-        UC["useLiveView.js&lt;br/&gt;(the use case — ticks, batches, hydrates)"]
-        subgraph "Ports (interfaces)"
-            P3["DeviceConnection"]
-            P4["BackendClient"]
-        end
-        UC --&gt; VSA
-        P3 --&gt; UC
-        P4 --&gt; UC
-    end
-
-    subgraph "companion-app/ (web) — adapters + delivery only"
-        A4["wearableClientDeviceConnection.js&lt;br/&gt;(SDK MockTransport/BleTransport-backed)"]
-        A5["backendClient.js (M2+)"]
-        UIA["Onboarding"]
-        UIB["LiveScreen&lt;br/&gt;(+ icons.jsx, Sparkline.jsx, useRecentValues.js)"]
-    end
-    subgraph "companion-app-native/ (RN) — adapters + delivery only"
-        A6["BleTransportNative.js&lt;br/&gt;(react-native-ble-manager, hardware-verified 2026-07-31 —&lt;br/&gt;see sdk/'s own §8 for internals)"]
-        UIC["Onboarding + LiveScreen&lt;br/&gt;(RN primitives, built 2026-07-30 —&lt;br/&gt;Animated + react-native-svg, not a JSX reuse)"]
-    end
-
-    A4 --&gt; P3
-    A5 --&gt; P4
-    A6 --&gt; P3
-    UC --&gt; UIA
-    UC --&gt; UIB
-    UC --&gt; UIC
-
-    class VSA,UC domain
-    class A4,A5,A6 adapters
-    class P3,P4 port
-    class UIA,UIB,UIC delivery
-</pre>
-        </div>
-        <figcaption>Fig. 3 — companion-core as the shared domain/application layer, consumed by both the web and (in-progress) native delivery shells</figcaption>
-      </figure>
-      <p style="max-width:var(--measure);"><strong>M4/Flex, not built:</strong> Trends and Alerts screens (<code>docs/06_Wireframes.md</code> §3–4), and the alert-threshold/daily-totals logic they'd need — not part of <code>liveViewState.js</code> today, which only ever tracks the latest reading per characteristic.</p>
-      <p style="max-width:var(--measure);"><strong>companion-app-native, app shell complete (2026-07-30):</strong> scaffold, <code>companion-core</code> wiring, native BLE permissions, <code>BleTransportNative.js</code> (§8 below has the transport's own internals), and now Onboarding/LiveScreen in RN primitives with a real composition root (<code>App.tsx</code>) are all built and tested. Building this surfaced a real cross-package React-duplication bug — <code>companion-core</code>'s peer-dependency <code>react</code> was getting auto-installed as a second copy, breaking hooks — fixed via <code>peerDependenciesMeta</code> plus a forced single-instance alias in both this app's Jest/Metro config <em>and</em> <code>companion-app</code>'s own Vite config, then verified live against the real running web app (streaming real data, zero console errors), not just re-run tests. Not yet flashed/run on an actual device or simulator — blocked on Xcode/Android SDK.</p>
-    </section>
-
-    <section id="s4">
-      <h2 class="section-title"><span class="num">04</span>Backend — internal blocks</h2>
-      <p><strong>Corrected 2026-07-24:</strong> this diagram previously showed <code>/aggregates</code>, <code>/alerts</code>, <code>ComputeDailyAggregate</code>, <code>ListAlerts</code>, and an <code>AlertsRepository</code> — none of that is built, and it contradicted §7 (the actual M2 model inventory), which already drew the real picture. Brought in line with §7.</p>
-    </section>
-
-    <section id="s4b" class="wide" style="margin-top:-2rem;">
       <figure class="diagram">
         <div class="mermaid-card">
 <pre class="mermaid">
@@ -441,13 +317,13 @@ flowchart TB
     class R1,R2 delivery
 </pre>
         </div>
-        <figcaption>Fig. 4 — backend internals; matches §7's model inventory exactly, unlike the previous version</figcaption>
+        <figcaption>Fig. 4 — backend internals; matches §5's model inventory exactly, unlike the previous version</figcaption>
       </figure>
       <p style="max-width:var(--measure);"><strong>M4/Flex, not built:</strong> <code>GET /aggregates</code>, <code>GET /alerts</code>, <code>ComputeDailyAggregate</code>, <code>ListAlerts</code>, an <code>Alert</code> entity, threshold rules, an <code>AlertsRepository</code> — see <code>docs/05_Technical_PRD_Backend_Cloud.md</code> §3–5.</p>
     </section>
 
-    <section id="s5" class="wide">
-      <h2 class="section-title"><span class="num">05</span>Worked example — a real bug, traced across every layer</h2>
+    <section id="s3" class="wide">
+      <h2 class="section-title"><span class="num">03</span>Worked example — a real bug, traced across every layer</h2>
       <p style="max-width:var(--measure);"><strong>Replaced 2026-07-24:</strong> this section used to trace a &gt;140 bpm alert-threshold feature — entirely hypothetical, since no alert feature exists anywhere in this codebase (it's M4/Flex). Replaced with a real worked example: an actual bug, found live, fixed, and regression-tested (journey log, 2026-07-23) — a non-first client connecting never learned it was connected, even though it was already receiving live telemetry. A truer and more interesting story than a fictional one, and it still traces one event across every layer, which is what this section is for.</p>
       <p style="max-width:var(--measure);">A second browser tab opens while the simulator is already <code>STREAMING</code> to an existing client.</p>
       <figure class="diagram">
@@ -491,10 +367,10 @@ flowchart LR
       <p style="max-width:var(--measure);">The regression test (<code>test_second_client_connecting_while_already_streaming_still_gets_a_status_reading</code>, <code>firmware-simulator/tests/unit/test_sampling_use_case.py</code>) pins the application-layer half of this; the rest was verified live by actually reproducing the scenario — several reconnect attempts landing as clients 1–4, then a brand-new tab as client #5 — rather than trusting the fix in isolation. Same lesson as §6.1 of <code>docs/14_System_Design_Document.html</code>: every bug this project found in manual verification passed all automated tests at the time.</p>
     </section>
 
-    <section id="s6" class="wide">
-      <h2 class="section-title"><span class="num">06</span>Milestone 1 — concrete domain models (walking skeleton)</h2>
-      <p style="max-width:var(--measure);">Fleshes out §2/§3 with the actual classes/value-objects M1 introduces, and how they carry data across the device ↔ app boundary. This is the model inventory for the walking skeleton specifically — every later milestone adds to it rather than replacing it.</p>
-      <p style="max-width:var(--measure);"><strong>Superseded 2026-07-23 (M3.3):</strong> <code>WebSocketDeviceConnection</code> (below) is retired — the companion app now implements <code>DeviceConnection</code> via <code>wearableClientDeviceConnection.js</code>, which wraps the SDK's <code>WearableClient</code> instead of a raw WebSocket. See §8 for the SDK's internals and <code>docs/13_Milestone_3_Explained.html</code> for the full retarget. The <code>DeviceConnection</code> port itself also changed shape slightly: <code>connect(url, ...)</code> → <code>connect(deviceId, ...)</code>, since a real device connection is identified by device, not a transport URL.</p>
+    <section id="s4" class="wide">
+      <h2 class="section-title"><span class="num">04</span>Milestone 1 — concrete domain models (walking skeleton)</h2>
+      <p style="max-width:var(--measure);">The actual classes/value-objects M1 introduces, and how they carry data across the device ↔ app boundary. This is the model inventory for the walking skeleton specifically — every later milestone adds to it rather than replacing it. (The original firmware-simulator and web-companion-app internal-blocks sections this used to sit alongside were removed once the real hardware chain — `firmware-esp32/`, `companion-app-native/` — fully superseded them; see the journey log.)</p>
+      <p style="max-width:var(--measure);"><strong>Superseded 2026-07-23 (M3.3):</strong> <code>WebSocketDeviceConnection</code> is retired — the companion app implemented <code>DeviceConnection</code> via <code>wearableClientDeviceConnection.js</code>, which wraps the SDK's <code>WearableClient</code> instead of a raw WebSocket. See §6 for the SDK's internals. The <code>DeviceConnection</code> port itself also changed shape slightly: <code>connect(url, ...)</code> → <code>connect(deviceId, ...)</code>, since a real device connection is identified by device, not a transport URL.</p>
       <figure class="diagram">
         <div class="mermaid-card">
 <pre class="mermaid">
@@ -569,14 +445,14 @@ flowchart TB
       </figure>
       <p style="max-width:var(--measure);"><strong>Notes:</strong></p>
       <ul style="max-width:var(--measure);">
-        <li>The four firmware value objects (<code>HeartRateReading</code>, <code>StepReading</code>, <code>BatteryLevel</code>, <code>DeviceStatus</code>) are the same shapes that get serialized onto the wire per the GATT-shaped contract in <code>03_Technical_PRD_Firmware_Simulator.md</code> §4 — domain owns the shape, the adapter only owns serialization.</li>
+        <li>The four firmware value objects (<code>HeartRateReading</code>, <code>StepReading</code>, <code>BatteryLevel</code>, <code>DeviceStatus</code>) are the same shapes that get serialized onto the wire per the real GATT profile (<code>docs/15_BLE_SDK_Deep_Dive.html</code> §2) — domain owns the shape, the adapter only owns serialization.</li>
         <li><code>ReadingBuffer</code> is domain, not adapter, on purpose: bounded-buffer-with-oldest-dropped is a business rule about acceptable data loss, not an I/O concern — it has no knowledge of WebSockets.</li>
         <li><code>LiveViewState</code> (the reducer, <code>src/domain/liveViewState.js</code>) is domain, not application: it's the pure business rule for how a reading updates what's shown (e.g. step_count uses <code>cumulative</code>, never <code>delta</code>), no I/O or React involved. <code>src/application/useLiveView.js</code> is the use-case layer that orchestrates it against the outside world.</li>
       </ul>
     </section>
 
-    <section id="s7" class="wide">
-      <h2 class="section-title"><span class="num">07</span>Milestone 2 — concrete domain models (cloud persistence)</h2>
+    <section id="s5" class="wide">
+      <h2 class="section-title"><span class="num">05</span>Milestone 2 — concrete domain models (cloud persistence)</h2>
       <p style="max-width:var(--measure);">Adds the backend as a real module and extends the companion app with a second adapter. Scope is deliberately narrow: <code>devices</code> + <code>readings</code> only — <code>daily_aggregates</code> and <code>alerts</code> (from <code>05_Technical_PRD_Backend_Cloud.md</code> §3) are M4/Flex, not built here.</p>
       <figure class="diagram">
         <div class="mermaid-card">
@@ -636,25 +512,26 @@ flowchart TB
     class API delivery
 </pre>
         </div>
-        <figcaption>Fig. 7 — M2 model inventory; this is the accurate picture §4 now matches</figcaption>
+        <figcaption>Fig. 7 — M2 model inventory; this is the accurate picture §2 now matches</figcaption>
       </figure>
       <p style="max-width:var(--measure);"><strong>Notes:</strong></p>
       <ul style="max-width:var(--measure);">
-        <li><code>Reading</code> here is <strong>not</strong> the same class as the firmware's <code>HeartRateReading</code>/<code>StepReading</code>/<code>BatteryLevel</code> — it's the backend's own, flatter domain entity (a single numeric <code>value</code> column). The companion app's <code>backendClient</code> translates between the two shapes; the backend never imports anything from <code>firmware-simulator/</code>.</li>
+        <li><code>Reading</code> here is <strong>not</strong> the same class as the firmware's <code>HeartRateReading</code>/<code>StepReading</code>/<code>BatteryLevel</code> — it's the backend's own, flatter domain entity (a single numeric <code>value</code> column). The companion app's <code>backendClient</code> translates between the two shapes; the backend never imports anything from the firmware or SDK at all — it only ever sees HTTP.</li>
         <li><code>validate_reading</code> is domain, not delivery — range-checking is a business rule ("is 312 bpm a real heart rate"), not an HTTP concern. FastAPI/Pydantic only validates request <em>shape</em>; <code>validate_reading</code> validates request <em>meaning</em>.</li>
-        <li><code>readingBatcher</code> is domain, not adapter — accumulate-and-flush is a business rule about batching, same reasoning as the firmware simulator's <code>ReadingBuffer</code> (§6).</li>
+        <li><code>readingBatcher</code> is domain, not adapter — accumulate-and-flush is a business rule about batching, same reasoning as the firmware's own <code>ReadingBuffer</code> (§4).</li>
       </ul>
     </section>
 
-    <section id="s8" class="wide">
-      <h2 class="section-title"><span class="num">08</span>SDK — internal blocks (Milestone 3, as built)</h2>
-      <p style="max-width:var(--measure);">Folder names below are <code>sdk/src/</code>'s actual layout — <code>domain</code>/<code>application</code>/<code>adapters</code>, the same convention as <code>backend/</code> and <code>firmware-simulator/</code>, not the <code>protocol/</code>/<code>client/</code>/<code>transport/</code> names floated before the SDK was actually built.</p>
+    <section id="s6" class="wide">
+      <h2 class="section-title"><span class="num">06</span>SDK — internal blocks (Milestone 3, as built)</h2>
+      <p style="max-width:var(--measure);">Folder names below are <code>sdk/src/</code>'s actual layout — <code>domain</code>/<code>application</code>/<code>adapters</code>, the same convention as <code>backend/</code> and <code>firmware-esp32/</code>, not the <code>protocol/</code>/<code>client/</code>/<code>transport/</code> names floated before the SDK was actually built.</p>
       <p style="max-width:var(--measure);"><strong>Updated 2026-07-24:</strong> Agnivo spotted that <code>domain/protocol.js</code> was doing the same job as <code>firmware-simulator/adapters/gatt_codec.py</code> — wire-format encode/decode — while being classified <code>domain/</code> here and <code>adapters/</code> there. Fixed in two steps: (1) added <code>domain/models.js</code>, mirroring <code>firmware-simulator/domain/models.py</code> — plain factory functions defining what a decoded reading <em>means</em>, with no wire-format knowledge; (2) moved the byte-packing logic to <code>adapters/protocol.js</code>, which now constructs <code>domain/models.js</code>'s shapes from bytes instead of inventing them inline.</p>
       <p style="max-width:var(--measure);">That move surfaced a second, sharper issue: <code>WearableClient</code> (application) called <code>decode()</code>/<code>encode*()</code> directly, which was fine while <code>protocol.js</code> was <code>domain/</code> but became application importing a concrete adapter module the moment it moved to <code>adapters/</code> — the same class of violation just fixed in <code>mock_ble_sink.py</code>, running in the opposite direction. Fixed by pushing wire-format translation entirely into <code>MockTransport.js</code>: the <code>Transport</code> port now exchanges decoded reading objects and semantic <code>ControlCommand</code>s, never raw bytes.</p>
       <p style="max-width:var(--measure);"><strong>Updated 2026-07-24 (later the same day):</strong> added <code>encodeSetActivityMode</code> (opcode <code>0x04</code>), mirroring the firmware's new <code>SetActivityModeCommand</code> byte-for-byte — the live demo control panel's Workout/Rest/Sleep buttons call <code>client.sendControl('setActivityMode', { mode })</code>, routed by <code>MockTransport.js</code>'s <code>CONTROL_ENCODERS</code> map; <code>WearableClient</code> needed no changes.</p>
-      <p style="max-width:var(--measure);"><strong>Updated 2026-07-30:</strong> the single dashed "future" transport box is now two real, built adapters — <code>BleTransport.js</code> (Web Bluetooth, 2026-07-29) and <code>BleTransportNative.js</code> (native, 2026-07-30) — both implementing the same <code>Transport</code> port as <code>MockTransport.js</code>, confirming the transport-agnostic design actually holds under a second and third real implementation, not just the first. The two real-BLE adapters share UUID constants via a new <code>adapters/bleUuids.js</code> rather than each keeping its own copy. <code>BleTransportNative.js</code> is deliberately <em>not</em> re-exported from the shared barrel (<code>./index.js</code>) — it's reached via a dedicated <code>package.json</code> subpath export instead, so the plain web app's bundler never has to resolve the native-only BLE package it doesn't use (see <code>docs/12_Technical_PRD_SDK.md</code> §9 for the full reasoning).</p>
-      <p style="max-width:var(--measure);"><strong>Updated 2026-07-31 — library swap + hardware-verified:</strong> <code>BleTransportNative.js</code>'s first library, <code>react-native-ble-plx</code>, connected in isolation but its event-based notifications never arrived on a real device — it has no <code>codegenConfig</code>, relying on a legacy event pattern confirmed structurally incompatible with this app's React Native New Architecture (Bridgeless). Replaced with <code>react-native-ble-manager</code> (a genuine TurboModule spec), which fixed event delivery for real. The full chain — real ESP32-C6 → real BLE → <code>companion-app-native</code> on a physical iPhone — is now verified live, streaming heart rate and step count. Full writeup: <code>docs/12_Technical_PRD_SDK.md</code> §9.</p>
-      <p style="max-width:var(--measure);"><strong>Updated 2026-07-31 (later the same day) — Control Point moved to protobuf:</strong> <code>adapters/protocol.js</code>'s Control Point encode/decode functions now build/parse a real protobuf schema (<code>proto/control.proto</code>) via a new generated file, <code>adapters/control.pb.js</code> (protobufjs) — Heart Rate/Battery/Step Count/Device Status stay hand-packed. All three <code>Transport</code>s (mock, Web Bluetooth, native) are unaffected structurally — they still exchange fully-decoded shapes with <code>WearableClient</code> through the unchanged <code>Transport</code> port; only <code>protocol.js</code> itself changed. One real cross-platform gap this surfaced: protobufjs's own UTF-8 helper constructs a <code>TextDecoder</code> at module load, reintroducing (via a dependency) the same Hermes gap this project had already hand-fixed once — <code>companion-app-native/index.js</code> now carries a small polyfill. Full writeup: <code>docs/15_BLE_SDK_Deep_Dive.html</code> §13.</p>
+      <p style="max-width:var(--measure);"><strong>Updated 2026-07-30/31 — real BLE transport built and hardware-verified:</strong> the single dashed "future" transport box is now one real, built adapter, <code>BleTransportNative.js</code> (native, over <code>react-native-ble-manager</code>), implementing the <code>Transport</code> port. It's deliberately <em>not</em> re-exported from the shared barrel (<code>./index.js</code>) — it's reached via a dedicated <code>package.json</code> subpath export instead, since the native BLE package it depends on has no meaning outside a real RN runtime.</p>
+      <p style="max-width:var(--measure);"><strong>Updated 2026-07-31 — library swap + hardware-verified:</strong> <code>BleTransportNative.js</code>'s first library, <code>react-native-ble-plx</code>, connected in isolation but its event-based notifications never arrived on a real device — it has no <code>codegenConfig</code>, relying on a legacy event pattern confirmed structurally incompatible with this app's React Native New Architecture (Bridgeless). Replaced with <code>react-native-ble-manager</code> (a genuine TurboModule spec), which fixed event delivery for real. The full chain — real ESP32-C6 → real BLE → <code>companion-app-native</code> on a physical iPhone — is now verified live, streaming heart rate and step count. Full writeup: <code>docs/12_Technical_PRD_SDK.md</code> §7.</p>
+      <p style="max-width:var(--measure);"><strong>Updated 2026-07-31 (later the same day) — Control Point moved to protobuf:</strong> <code>adapters/protocol.js</code>'s Control Point encode/decode functions now build/parse a real protobuf schema (<code>proto/control.proto</code>) via a new generated file, <code>adapters/control.pb.js</code> (protobufjs) — Heart Rate/Battery/Step Count/Device Status stay hand-packed. The <code>Transport</code> port is unaffected structurally — it still exchanges fully-decoded shapes with <code>WearableClient</code>; only <code>protocol.js</code> itself changed. One real cross-platform gap this surfaced: protobufjs's own UTF-8 helper constructs a <code>TextDecoder</code> at module load, reintroducing (via a dependency) the same Hermes gap this project had already hand-fixed once — <code>companion-app-native/index.js</code> now carries a small polyfill. Full writeup: <code>docs/15_BLE_SDK_Deep_Dive.html</code> §13.</p>
+      <p style="max-width:var(--measure);"><strong>Updated 2026-07-31 (compaction pass):</strong> the mock WebSocket transport and the Web Bluetooth transport shown as dashed/future boxes in earlier versions of this diagram are gone, not just still-future — both were built at various points, but once the real hardware chain fully replaced the mocked demo they stood in for, neither had a real consumer left, and both were deleted along with their exports. This diagram now shows the one real transport, not a placeholder for others.</p>
       <figure class="diagram">
         <div class="mermaid-card">
 <pre class="mermaid">
@@ -674,10 +551,8 @@ flowchart TB
         ENC["encodeSetPlaybackSpeed / encodeRequestSync /&lt;br/&gt;encodeOtaStub / encodeSetActivityMode → bytes"]
         UUIDS["bleUuids.js — shared service/characteristic&lt;br/&gt;UUID constants (real-BLE adapters only)"]
     end
-    subgraph "adapters/ — three Transport implementations"
-        MT["MockTransport.js&lt;br/&gt;owns the WebSocket + reconnect backoff&lt;br/&gt;+ calls decode/encode — bytes never leave this file"]
-        BT["BleTransport.js&lt;br/&gt;Web Bluetooth (2026-07-29)"]
-        BTN["BleTransportNative.js&lt;br/&gt;react-native-ble-manager (2026-07-31, hardware-verified)&lt;br/&gt;— reached via a package.json subpath export,&lt;br/&gt;not the shared barrel"]
+    subgraph "adapters/ — the Transport implementation"
+        BTN["BleTransportNative.js&lt;br/&gt;react-native-ble-manager (hardware-verified)&lt;br/&gt;— reached via a package.json subpath export,&lt;br/&gt;not the shared barrel"]
     end
     subgraph "application/"
         WC2["WearableClient (facade)&lt;br/&gt;connect, on(event, cb), sendControl, disconnect&lt;br/&gt;+ per-characteristic missedCount tracking&lt;br/&gt;— touches no bytes, no protocol.js, no models.js"]
@@ -685,44 +560,37 @@ flowchart TB
     end
 
     DEC --&gt; MDL
-    MT --&gt; DEC
-    BT --&gt; DEC
     BTN --&gt; DEC
-    BT --&gt; UUIDS
     BTN --&gt; UUIDS
-    ENC --&gt; MT
-    ENC --&gt; BT
     ENC --&gt; BTN
-    MT -->|"decoded reading"| PT --&gt; WC2
-    BT --&gt; PT
-    BTN --&gt; PT
-    WC2 -->|"ControlCommand {name, params}"| PT --&gt; MT
-    WC2 -->|"5 typed events"| CONSUMER["Consumer&lt;br/&gt;(companion app, companion-app-native, examples/standalone-demo.js, ...)"]
+    BTN --&gt; PT --&gt; WC2
+    WC2 -->|"ControlCommand {name, params}"| PT --&gt; BTN
+    WC2 -->|"5 typed events"| CONSUMER["Consumer&lt;br/&gt;(companion-app-native)"]
 
     class MDL domain
     class WC2 application
     class PT port
-    class DEC,ENC,UUIDS,MT,BT,BTN adapters
+    class DEC,ENC,UUIDS,BTN adapters
     class CONSUMER delivery
 </pre>
         </div>
-        <figcaption>Fig. 8 — the SDK's internal layering; three real Transport adapters as of 2026-07-30, all implementing one port</figcaption>
+        <figcaption>Fig. 8 — the SDK's internal layering; one real, hardware-verified Transport adapter implementing one port</figcaption>
       </figure>
       <p style="max-width:var(--measure);"><strong>Notes:</strong></p>
       <ul style="max-width:var(--measure);">
         <li><code>domain/models.js</code> imports nothing — pure shape definitions. <code>adapters/protocol.js</code> imports <code>domain/models.js</code> (adapter depends on domain, never the reverse). <code>application/WearableClient.js</code> imports neither — it only knows the <code>Transport</code> port's shape.</li>
-        <li>Whoever composes the client (the companion app's <code>delivery/App.jsx</code>, or <code>examples/standalone-demo.js</code>) builds a concrete transport and injects it — <code>WearableClient</code> never imports any of the three adapters directly.</li>
+        <li>Whoever composes the client (<code>companion-app-native/App.tsx</code>) builds a concrete transport and injects it — <code>WearableClient</code> never imports the adapter directly.</li>
         <li><strong><code>onDisconnect</code> is a real port method</strong>: a socket can drop with no GATT notification to explain it, so <code>WearableClient</code> needs a channel for that distinct from decoded readings. Two separate emitted events, not one: <code>'statusChange'</code> (the device's own reported state) and <code>'disconnected'</code> (the transport lost the socket).</li>
-        <li>The M3 demo criterion — running <code>WearableClient</code> from a plain script with no app UI — is <code>sdk/examples/standalone-demo.js</code>. Re-verified live after this refactor: telemetry, <code>statusChange</code>, and a <code>setPlaybackSpeed(10x)</code> control round-trip (with the HR ramp visibly speeding up afterward) all still work.</li>
         <li><code>ts</code> on every emitted reading is stamped by <code>WearableClient</code> at receipt (<code>Date.now()</code>), not decoded from the wire — real BLE notifications aren't timestamped either.</li>
-        <li><code>BleTransportNative.js</code> is verified only with a mocked <code>BleManager</code> (<code>sdk/test/bleTransportNative.test.js</code>) — real behavior needs an actual device build, same "not yet hardware-verified" flag as <code>BleTransport.js</code> and the ESP32 firmware carried until each was actually run for real.</li>
+        <li><code>BleTransportNative.js</code> is unit-tested with a mocked <code>BleManager</code> (<code>sdk/test/bleTransportNative.test.js</code>) and separately verified live against real hardware — a real ESP32-C6 and a physical phone, not just the mock.</li>
+        <li>Two earlier <code>Transport</code> implementations (a mock WebSocket transport, a Web Bluetooth transport) were built at various points and later removed once neither had a real consumer left — see §6's prose above and the journey log.</li>
       </ul>
     </section>
 
-    <section id="s9" class="wide">
-      <h2 class="section-title"><span class="num">09</span>Real firmware (ESP32) — internal blocks</h2>
-      <p style="max-width:var(--measure);"><strong>Added 2026-07-31.</strong> Prompted by the interviewer explicitly asking to see a custom BLE SDK in the project — the client-side one (§8, <code>sdk/</code>) already existed, but the firmware side had no reusable layer at all: every NimBLE GAP/GATT boilerplate line lived directly in this project's own product-specific adapter. Extracted a genuinely reusable <code>components/ble_peripheral_sdk/</code> component (an ESP-IDF component, not just a folder split — a second product could link it unmodified), with this project's actual GATT profile (<code>main/adapters/ble_gatt_profile.c</code>, renamed from <code>ble_gatt_server.c</code>) built entirely against its public header.</p>
-      <p style="max-width:var(--measure);">Reviewed against a real, in-production multi-product BLE peripheral SDK before writing this. Two concrete improvements adopted directly from that reference: explicit rejection of a second simultaneous connection (rather than relying only on the build-time <code>CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1</code> ceiling), and logging the actual negotiated connection parameters via <code>ble_gap_conn_find()</code> on every connect/<code>CONN_UPDATE</code>, not just a bare status code. Deliberately <em>not</em> adopted: that reference's peripheral-role GATT table is a fixed, generic two-characteristic "pipe" (write-only Request, notify-only Response) with all real protocol semantics pushed into a message-handler layer above GATT — the right reuse strategy for a product line where nobody expects a generic BLE scanner to recognize the device, but adopting it here would throw away exactly what this project's brief weights heavily: a real, standards-aware GATT profile with meaningful per-characteristic properties. <code>ble_peripheral_sdk</code> stays data-driven over an arbitrary, rich characteristic set instead. Full reasoning: <code>docs/03_Technical_PRD_Firmware_Simulator.md</code> §9.</p>
+    <section id="s7" class="wide">
+      <h2 class="section-title"><span class="num">07</span>Real firmware (ESP32) — internal blocks</h2>
+      <p style="max-width:var(--measure);"><strong>Added 2026-07-31.</strong> Prompted by the interviewer explicitly asking to see a custom BLE SDK in the project — the client-side one (§6, <code>sdk/</code>) already existed, but the firmware side had no reusable layer at all: every NimBLE GAP/GATT boilerplate line lived directly in this project's own product-specific adapter. Extracted a genuinely reusable <code>components/ble_peripheral_sdk/</code> component (an ESP-IDF component, not just a folder split — a second product could link it unmodified), with this project's actual GATT profile (<code>main/adapters/ble_gatt_profile.c</code>, renamed from <code>ble_gatt_server.c</code>) built entirely against its public header.</p>
+      <p style="max-width:var(--measure);">Reviewed against a real, in-production multi-product BLE peripheral SDK before writing this. Two concrete improvements adopted directly from that reference: explicit rejection of a second simultaneous connection (rather than relying only on the build-time <code>CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1</code> ceiling), and logging the actual negotiated connection parameters via <code>ble_gap_conn_find()</code> on every connect/<code>CONN_UPDATE</code>, not just a bare status code. Deliberately <em>not</em> adopted: that reference's peripheral-role GATT table is a fixed, generic two-characteristic "pipe" (write-only Request, notify-only Response) with all real protocol semantics pushed into a message-handler layer above GATT — the right reuse strategy for a product line where nobody expects a generic BLE scanner to recognize the device, but adopting it here would throw away exactly what this project's brief weights heavily: a real, standards-aware GATT profile with meaningful per-characteristic properties. <code>ble_peripheral_sdk</code> stays data-driven over an arbitrary, rich characteristic set instead. Full reasoning: <code>docs/15_BLE_SDK_Deep_Dive.html</code> §10.</p>
       <p style="max-width:var(--measure);"><strong>Updated 2026-07-31 (later the same day) — Control Point moved to protobuf.</strong> <code>ble_gatt_profile.c</code>'s Control Point read/write handling now decodes/encodes a real protobuf schema (<code>proto/control.proto</code>) via nanopb — a new, generic, vendored component, <code>components/nanopb/</code> (not shown as its own box below; it sits alongside <code>ble_peripheral_sdk</code> as reusable infrastructure with zero product knowledge). <code>write_control_point</code> still translates the decoded protobuf oneof back into this project's pre-existing <code>(control_opcode_t, raw params)</code> shape before calling into <code>application/sampling.c</code> — <code>MDL</code> and <code>SUC</code> below are completely unaffected by this migration. Heart Rate/Battery/Step Count/Device Status stay hand-packed. Full writeup, including a real MTU-budget-vs-compiler-warning conflict this forced: <code>docs/15_BLE_SDK_Deep_Dive.html</code> §13.</p>
       <figure class="diagram">
         <div class="mermaid-card">
@@ -776,9 +644,9 @@ flowchart TB
       </ul>
     </section>
 
-    <section id="s10">
-      <h2 class="section-title"><span class="num">10</span>Reading these diagrams</h2>
-      <p>Solid arrows are the built (or, for §5, actually-happened) path; dotted arrows are upgrade-path or not-yet-built connections that show where they'll plug in without touching domain/application code. Dashed/grey boxes are explicitly M4/Flex and don't exist in the codebase today.</p>
+    <section id="s8">
+      <h2 class="section-title"><span class="num">08</span>Reading these diagrams</h2>
+      <p>Solid arrows are the built (or, for §3, actually-happened) path; dotted arrows are upgrade-path or not-yet-built connections that show where they'll plug in without touching domain/application code. Dashed/grey boxes are explicitly M4/Flex and don't exist in the codebase today.</p>
     </section>
 
     <footer class="doc-footer">

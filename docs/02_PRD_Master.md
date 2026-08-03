@@ -5,7 +5,7 @@
 
 ## 1. One-liner
 
-An end-to-end smart wearables platform — simulated device → companion app → cloud backend → analytics — demonstrating fitness tracking (heart rate, steps, sleep) as a working POC, built incrementally so every milestone is independently demoable.
+An end-to-end smart wearables platform — real ESP32-C6 device → companion app → cloud backend → analytics — demonstrating fitness tracking (heart rate, steps, sleep) as a working POC, built incrementally so every milestone is independently demoable.
 
 ## 2. Why this exists
 
@@ -24,7 +24,7 @@ A fitness-conscious individual who wants to see their heart rate and activity in
 
 ## 5. Non-goals (for this POC)
 
-**Superseded 2026-07-31 — the two biggest items below no longer hold.** The original v1 scope (this section, as first written) deliberately mocked the radio and stood in a web app for a native one. A later interviewer-driven pivot (branch `ble-hardware-port`) built and hardware-verified both: a real ESP32-C6 + NimBLE GATT server (`firmware-esp32/`) and a React Native companion app (`companion-app-native/`) connected over genuine Bluetooth, live-streaming real sensor data end to end. See `docs/12_Technical_PRD_SDK.md` §9 and `docs/03_Technical_PRD_Firmware_Simulator.md` §9. The web app (`companion-app/`) still uses the mocked transport by default — kept as the fast-iteration path, not replaced.
+**Superseded 2026-07-31 — the two biggest items below no longer hold.** The original v1 scope (this section, as first written) deliberately mocked the radio and stood in a web app for a native one, using a Python `firmware-simulator/` and a web `companion-app/` as the fast-iteration path. A later interviewer-driven pivot (branch `ble-hardware-port`) built and hardware-verified both a real replacement: a real ESP32-C6 + NimBLE GATT server (`firmware-esp32/`) and a React Native companion app (`companion-app-native/`) connected over genuine Bluetooth, live-streaming real sensor data end to end. See `docs/12_Technical_PRD_SDK.md` §9. Once the real hardware chain was fully working, the mocked simulator and web app were removed entirely rather than kept alongside it — see `docs/00_Journey_Log.md` for that decision.
 
 - ~~Real BLE radio hardware~~ — superseded above; see `firmware-esp32/`.
 - Production-grade scale, multi-tenant security, or regulatory (HIPAA/FDA) compliance.
@@ -34,18 +34,18 @@ A fitness-conscious individual who wants to see their heart rate and activity in
 
 ## 6. Scope: functional requirements by layer
 
-### Device / Firmware (simulated)
-- Continuously generates realistic heart-rate and step-count data (see [03_Technical_PRD_Firmware_Simulator.md](./03_Technical_PRD_Firmware_Simulator.md)).
-- Models device state (idle, advertising, connected, streaming, low-battery) the way real firmware would.
-- Exposes data over a real GATT profile — services/characteristics, binary encoding, MTU-aware framing (§4 of the firmware PRD) — over a mocked radio, so the transport can be swapped for real BLE later without touching anything above it.
+### Device / Firmware (`firmware-esp32/`, real ESP32-C6)
+- Continuously generates realistic heart-rate and step-count data.
+- Models device state (idle, advertising, connected, streaming, reconnecting) via a real NimBLE GAP/GATT stack, not a simulated approximation of one.
+- Exposes data over a real GATT profile — services/characteristics, binary encoding, MTU-aware framing, protobuf for the Control Point channel — over a real Bluetooth radio. See `docs/15_BLE_SDK_Deep_Dive.html` for the full protocol/architecture writeup.
 
-### SDK (M3)
+### SDK (`sdk/`)
 - Abstracts the GATT profile above behind a small, documented, transport-agnostic public API.
-- Usable standalone, with no app UI — the M3 demo criterion is exactly this.
+- Usable standalone, with no app UI — proven via `WearableClient`'s own test suite.
 - See [12_Technical_PRD_SDK.md](./12_Technical_PRD_SDK.md).
 
-### Companion App (web, v1)
-- Connect to the (simulated) device **via the SDK**, not directly, and show live heart rate + step count.
+### Companion App (`companion-app-native/`, React Native)
+- Connect to the real device **via the SDK**, not directly, and show live heart rate + step count over real Bluetooth.
 - Show historical trend (daily/weekly) once cloud sync exists (Milestone 2+).
 - Surface a threshold alert (e.g., HR too high) when the analytics layer flags one.
 - See [04_Technical_PRD_Companion_App.md](./04_Technical_PRD_Companion_App.md).
@@ -60,12 +60,12 @@ A fitness-conscious individual who wants to see their heart rate and activity in
 - A live demo can show: the SDK connecting and streaming events with no app UI involved → device data appearing in the app in real time via the SDK → the same data persisted and visible after a refresh/new session → a trend chart over multiple simulated days → an alert firing correctly.
 - Anyone reviewing the repo can see, in the architecture doc and technical PRDs, exactly what's simulated vs. real and why, without needing it explained verbally — including the GATT profile and the SDK's API, both genuinely designed rather than sketched.
 - Each milestone (see [07_Milestone_Plan.md](./07_Milestone_Plan.md)) is demoable on its own — no "everything only works if you skip to the last milestone."
-- Final deliverables package includes a short demo video and a design doc covering memory/power considerations (see [03_Technical_PRD_Firmware_Simulator.md](./03_Technical_PRD_Firmware_Simulator.md) §8) — both explicit requirements in the real brief, assembled once the milestones being demoed are locked in.
+- Final deliverables package includes a short demo video and a design doc covering memory/power considerations — both explicit requirements in the real brief, assembled once the milestones being demoed are locked in.
 
 ## 8. Assumptions & constraints
 
 Full list in [01_Architecture_Overview.md](./01_Architecture_Overview.md) §5. Headline ones:
-- No physical hardware; firmware behavior is simulated but structured like real firmware, and the BLE radio link is mocked while the protocol design itself is real.
+- Real physical hardware: a real ESP32-C6 running `firmware-esp32/`, connected over genuine Bluetooth to a real phone running `companion-app-native/` — no mocked radio or stand-in transport remains in the project.
 - The real assignment brief arrived 2026-07-16 ("Build a Connected Wearable Platform") and this PRD is reconciled against it; see [01_Architecture_Overview.md](./01_Architecture_Overview.md) §7 for the specific decisions that changed as a result.
 - Lean-first build order (§6 of architecture doc): simplest viable component at every layer first, realism upgrades only if time permits.
 

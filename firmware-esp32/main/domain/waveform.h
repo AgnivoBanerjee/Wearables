@@ -1,10 +1,9 @@
-/* Signal models: heart-rate waveform and step cadence. Ports
- * firmware-simulator/domain/waveform.py's algorithm exactly — same
+/* Signal models: heart-rate waveform and step cadence — same
  * baseline/activity-epoch/jitter/smoothing model, same cadence-with-
- * fractional-accumulator model — as a from-scratch C implementation, not
- * shared code (a microcontroller can't run Python; docs/09 §8's "two
- * independent implementations of one shared spec" principle applies here
- * exactly as it does to the GATT codec).
+ * fractional-accumulator model as an earlier Python prototype (removed;
+ * this C implementation is the real one now, no shared code between them
+ * by construction — see docs/15_BLE_SDK_Deep_Dive.html §1's "two
+ * independent implementations of one shared spec" principle).
  *
  * One real, disclosed divergence: the PRNG. Python's random.Random()
  * is Mersenne Twister; this file uses xorshift32 (a few lines of C, no

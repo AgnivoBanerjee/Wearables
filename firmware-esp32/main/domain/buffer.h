@@ -1,13 +1,13 @@
-/* Bounded ring buffer for readings collected while disconnected. Ports
- * firmware-simulator/domain/buffer.py's ReadingBuffer: oldest-dropped-
- * when-full is a business rule about acceptable data loss for an
- * intermittently-connected device (docs/01 §5), not an I/O concern —
- * domain, not adapter, same as the Python original, and has no knowledge
- * of what will drain it.
+/* Bounded ring buffer for readings collected while disconnected.
+ * Oldest-dropped-when-full is a business rule about acceptable data loss
+ * for an intermittently-connected device (docs/01 §5), not an I/O
+ * concern — domain, not adapter — and this buffer has no knowledge of
+ * what will drain it.
  *
- * The Python version is generic over one reading type at a time (a
- * type-parameterized deque); this MCU port needs one buffer holding a mix
- * of all four reading kinds in arrival order (matching
+ * An earlier Python prototype's buffer was generic over one reading
+ * type at a time (a type-parameterized deque); this MCU implementation
+ * needs one buffer holding a mix of all four reading kinds in arrival
+ * order (matching
  * SamplingUseCase._buffer, which is one ReadingBuffer shared across
  * heart-rate/step/battery/status readings) — hence the tagged union
  * below instead of C++-style generics, which C doesn't have. Fixed

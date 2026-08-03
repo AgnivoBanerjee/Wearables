@@ -1,6 +1,5 @@
-/* Connection state machine — mirrors firmware-simulator/domain/
- * state_machine.py exactly: only the listed transitions are legal, and an
- * illegal one is a real bug, not something to paper over.
+/* Connection state machine — only the listed transitions are legal, and
+ * an illegal one is a real bug, not something to paper over.
  *
  * Richer than device_status_t (the wire enum in domain/models.h): adds
  * CONN_STATUS_DISCONNECTED, a genuine transitional state a connection

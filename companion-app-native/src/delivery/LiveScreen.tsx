@@ -17,9 +17,9 @@ type ViewState = {
 }
 
 /**
- * Ports companion-app/src/delivery/LiveScreen.jsx: reads only from
- * viewState (companion-core's useLiveView), never touches BLE directly —
- * same "dumb" delivery-layer contract as the web version. The pulse-ring
+ * Reads only from viewState (companion-core's useLiveView), never
+ * touches BLE directly — the same "dumb" delivery-layer contract an
+ * earlier, now-removed web app's LiveScreen.jsx used. The pulse-ring
  * beat-duration math (1.6x stretch, single ring, floor 0.5s) is copied
  * verbatim, including the reasoning in the original's comment — it's
  * about how an expanding-ring animation is *perceived*, not literal bpm

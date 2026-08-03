@@ -1,4 +1,0 @@
-websockets
-pytest
-pytest-asyncio
-protobuf==7.35.1

@@ -1,17 +1,16 @@
 /**
- * Real BLE service/characteristic UUIDs, shared by every real-BLE Transport
- * adapter (BleTransport.js over Web Bluetooth, BleTransportNative.js over
- * react-native-ble-plx) — must match firmware-esp32/main/adapters/
- * ble_gatt_server.c exactly, since these are what the real peripheral
- * actually advertises. Pulled out to its own file once a second real-BLE
- * adapter needed the same constants, rather than let a third copy drift.
+ * Real BLE service/characteristic UUIDs, used by BleTransportNative.js —
+ * must match firmware-esp32/main/adapters/ble_gatt_profile.c exactly,
+ * since these are what the real peripheral actually advertises. Kept in
+ * its own file (rather than inlined in BleTransportNative.js) from when
+ * a second real-BLE adapter (a Web Bluetooth transport, since removed —
+ * it never had a real consumer) shared the same constants.
  *
  * Expressed as full 128-bit UUID strings (the standard Bluetooth Base UUID
  * expansion for the two SIG-assigned 16-bit services/characteristics, e.g.
  * 0x180D -> 0000180d-0000-1000-8000-00805f9b34fb) rather than bare 16-bit
- * numbers: Web Bluetooth accepts either form, but react-native-ble-plx (and
- * native BLE stacks generally) only ever compare full UUID strings — using
- * one canonical form here means both adapters can share it verbatim.
+ * numbers: native BLE stacks generally only ever compare full UUID
+ * strings, unlike Web Bluetooth which also accepts the short form.
  */
 export const HEART_RATE_SERVICE = '0000180d-0000-1000-8000-00805f9b34fb'
 export const HEART_RATE_MEASUREMENT = '00002a37-0000-1000-8000-00805f9b34fb'

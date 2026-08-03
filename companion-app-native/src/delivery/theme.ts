@@ -1,11 +1,11 @@
 import { useColorScheme } from 'react-native'
 
 /**
- * Color tokens ported verbatim from companion-app/src/index.css's custom
- * properties (both themes) — same palette, same "Pulse" identity, just
- * expressed as a JS object instead of CSS custom properties, since RN has
- * no CSS. Kept as a single source of truth here rather than duplicating
- * hex values across every component.
+ * Color tokens ported verbatim from an earlier web app's index.css custom
+ * properties (since removed; both themes) — same palette, same "Pulse"
+ * identity, just expressed as a JS object instead of CSS custom
+ * properties, since RN has no CSS. Kept as a single source of truth here
+ * rather than duplicating hex values across every component.
  *
  * Known, disclosed gap: the web app's display/body typefaces (Bricolage
  * Grotesque, IBM Plex Sans/Mono, loaded via a Google Fonts <link>) aren't

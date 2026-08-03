@@ -15,19 +15,17 @@
 static const char *TAG = "sampling";
 
 /* Seed 42, matching WaveformGenerator/StepCadenceModel's dataclass
- * defaults — keeps the "looks the same on a fresh boot" behavior of the
- * Python simulator, not that bit-identical output matters here (see
- * domain/waveform.h's header comment on the PRNG divergence). */
+ * defaults — keeps the "looks the same on a fresh boot" behavior an
+ * earlier Python prototype had, not that bit-identical output matters
+ * here (see domain/waveform.h's header comment on the PRNG divergence). */
 #define WAVEFORM_SEED 42u
 #define STEP_SEED 42u
 
-/* Same 1-second base tick as firmware-simulator/application/sampling.py's
- * default tick_seconds, scaled by playback_speed (SET_PLAYBACK_SPEED
- * control command) exactly like CompressedClock does there: the *timer
- * period* changes, but each tick still always represents exactly
- * BASE_TICK_SECONDS of simulated elapsed time passed into the domain
- * models — the domain layer has no notion of playback speed at all,
- * same split as the Python simulator's clock vs. domain layers. */
+/* 1-second base tick, scaled by playback_speed (SET_PLAYBACK_SPEED
+ * control command): the *timer period* changes, but each tick still
+ * always represents exactly BASE_TICK_SECONDS of simulated elapsed time
+ * passed into the domain models — the domain layer has no notion of
+ * playback speed at all, a deliberate clock-vs-domain split. */
 static const float BASE_TICK_SECONDS = 1.0f;
 static float playback_speed = 1.0f;
 static esp_timer_handle_t tick_timer;

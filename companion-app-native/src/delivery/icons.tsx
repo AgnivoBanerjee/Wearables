@@ -1,7 +1,7 @@
 /**
- * Same hand-authored icon geometry as companion-app/src/delivery/icons.jsx
- * (simple shapes, not detailed illustration, deliberately not emoji) —
- * ported to react-native-svg's element set (Svg/Path/Ellipse/Circle/Rect)
+ * Ported from an earlier web app's hand-authored icon geometry (since
+ * removed; simple shapes, not detailed illustration, deliberately not
+ * emoji) to react-native-svg's element set (Svg/Path/Ellipse/Circle/Rect)
  * since RN has no inline <svg> support at all, unlike a browser.
  */
 import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg'

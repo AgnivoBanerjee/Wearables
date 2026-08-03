@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 
 /**
- * Identical logic to companion-app/src/delivery/useRecentValues.js —
+ * Ported from an earlier web app's identical logic (since removed) —
  * presentation-only rolling history for the HR sparkline, not domain
- * state (see that file's doc comment for why it stays out of
- * companion-core). Plain React hooks, no DOM — ports unchanged.
+ * state, which is why it stays out of companion-core. Plain React
+ * hooks, no DOM — ports unchanged.
  */
 export function useRecentValues(value: number | null, maxPoints = 40): number[] {
   const [values, setValues] = useState<number[]>([])

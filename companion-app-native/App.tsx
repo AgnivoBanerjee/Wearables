@@ -1,8 +1,8 @@
 /**
- * Composition root — mirrors companion-app/src/delivery/App.jsx's job
- * exactly: the only place that reads config and builds every concrete
- * adapter, using @wearables-poc/companion-core's useLiveView for the
- * actual state. Nothing below this file knows where config comes from or
+ * Composition root — the only place that reads config and builds every
+ * concrete adapter, using @wearables-poc/companion-core's useLiveView for
+ * the actual state (the same job an earlier, now-removed web app's
+ * App.jsx did). Nothing below this file knows where config comes from or
  * which adapter it's talking to.
  *
  * Config is a plain object, not react-native-config or an .env file: RN
@@ -20,6 +20,7 @@ import { StatusBar, StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { createBackendClient } from './src/adapters/backendClient'
 import { createNativeDeviceConnection } from './src/adapters/nativeDeviceConnection'
+import { DebugOverlay } from './src/delivery/DebugOverlay'
 import { LiveScreen } from './src/delivery/LiveScreen'
 import { Onboarding } from './src/delivery/Onboarding'
 import { SplashScreen } from './src/delivery/SplashScreen'
@@ -107,14 +108,14 @@ function App() {
         ) : (
           <LiveScreen viewState={viewState} deviceName={config.deviceName} />
         )}
-        {/* DebugOverlay intentionally not rendered for the demo — it's
-            proved genuinely valuable multiple times this session (a
-            silently-dropped BLE event, a native crash, two firmware GATT
-            issues, a missing Hermes global, the ble_peripheral_sdk
-            refactor's reconnect path, and confirming the protobuf
-            Control Point migration), so debugLog.js/DebugOverlay.tsx
-            stay in the tree rather than being deleted; re-add
-            <DebugOverlay /> here if live diagnostics are needed again. */}
+        {/* Re-enabled 2026-08-03 to diagnose a real connect failure
+            (root cause: iOS Low Power Mode silently suspends BLE
+            scanning — see docs/00_Journey_Log.md's 2026-08-03 entry).
+            Left on deliberately rather than reverted: cheap to keep
+            around and has already paid for itself once as a live
+            diagnostic, especially valuable right before the actual
+            interview demo. See debugLog.js/DebugOverlay.tsx. */}
+        <DebugOverlay />
       </View>
     </SafeAreaProvider>
   )

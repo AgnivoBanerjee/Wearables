@@ -1,8 +1,8 @@
 /**
- * Same math as companion-app/src/delivery/Sparkline.jsx (a soft gradient
- * area fill under the line, a highlighted endpoint dot, no charting
- * library — this repo's established "no chart lib" precedent applies
- * equally here) — ported to react-native-svg's element set, since RN has
+ * Ported from an earlier web app's identical math (since removed; a
+ * soft gradient area fill under the line, a highlighted endpoint dot, no
+ * charting library — this repo's established "no chart lib" precedent
+ * applies equally here) to react-native-svg's element set, since RN has
  * no inline <svg>.
  */
 import { useId } from 'react'

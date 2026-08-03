@@ -1,11 +1,10 @@
 /**
  * Adapter implementing the DeviceConnection port (@wearables-poc/companion-core's
- * application/ports.js) via the SDK's WearableClient + createBleTransportNative
- * — the real-BLE counterpart to companion-app's wearableClientDeviceConnection.js
- * (which uses createMockTransport). Same translation job: WearableClient's
- * five typed events become the onReading({characteristic, ...}) /
- * onStatusChange(status) shape useLiveView expects, so companion-core
- * never has to know the SDK — let alone react-native-ble-manager — exists.
+ * application/ports.js) via the SDK's WearableClient + createBleTransportNative.
+ * Translation job: WearableClient's five typed events become the
+ * onReading({characteristic, ...}) / onStatusChange(status) shape
+ * useLiveView expects, so companion-core never has to know the SDK —
+ * let alone react-native-ble-manager — exists.
  *
  * createBleTransportNative is imported from the SDK's dedicated subpath
  * export, not the shared barrel (@wearables-poc/sdk) — see

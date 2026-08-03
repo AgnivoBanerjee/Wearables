@@ -208,40 +208,39 @@
 
     <section id="s1">
       <h2 class="section-title"><span class="num">01</span>Overview &amp; purpose</h2>
-      <p>This is a proof-of-concept for a connected fitness wearable: a device streams heart rate, step count, and battery telemetry over BLE to a companion app, which relays it to a cloud backend for persistence. It was built for a job-interview assignment ("Build a Connected Wearable Platform"), in demoable milestones, with Claude Code doing the implementation from specs and decisions made collaboratively along the way.</p>
+      <p>This is a connected fitness wearable: a real ESP32-C6 device streams heart rate, step count, and battery telemetry over genuine Bluetooth to a companion app, which relays it to a cloud backend for persistence. It was built for a job-interview assignment ("Build a Connected Wearable Platform"), in demoable milestones, with Claude Code doing the implementation from specs and decisions made collaboratively along the way. It started with a mocked device and a web app (M1–M3, fast to iterate on) before a real-hardware pivot replaced both with a genuine BLE implementation, hardware-verified live; the mocked chain was removed once the real one fully superseded it.</p>
       <p>Four components, each independently runnable and testable:</p>
       <div class="table-wrap"><table>
         <thead><tr><th>Component</th><th>Role</th><th>Stack</th></tr></thead>
         <tbody>
-          <tr><td><code>firmware-simulator/</code></td><td>Stands in for the device — real firmware-style code (state machine, sampling loop, GATT server) against simulated sensors</td><td>Python, <code>asyncio</code> + <code>websockets</code></td></tr>
+          <tr><td><code>firmware-esp32/</code></td><td>The device — a real ESP32-C6 running a NimBLE GATT server, sampling and streaming real generated telemetry</td><td>C, ESP-IDF</td></tr>
           <tr><td><code>sdk/</code></td><td>Reusable client library abstracting the BLE protocol behind a transport-agnostic API</td><td>JavaScript (ESM), no framework</td></tr>
-          <tr><td><code>companion-app/</code></td><td>User-facing web app, consumes the SDK</td><td>React (Vite)</td></tr>
+          <tr><td><code>companion-app-native/</code></td><td>User-facing mobile app, consumes the SDK over real Bluetooth</td><td>React Native (bare CLI)</td></tr>
           <tr><td><code>backend/</code></td><td>Ingests and persists readings, serves them back</td><td>Python, FastAPI, SQLAlchemy</td></tr>
         </tbody>
       </table></div>
-      <p>The throughline of the whole build — and the thing worth understanding, not just knowing — is that every one of these boundaries was designed to be swappable without touching what's on the other side of it, and that promise got tested for real three times over the course of the project (§4 walks through exactly where).</p>
+      <p>The throughline of the whole build — and the thing worth understanding, not just knowing — is that every one of these boundaries was designed to be swappable without touching what's on the other side of it, and that promise got tested for real more than once over the course of the project (§4 walks through exactly where).</p>
     </section>
 
     <section id="s2">
-      <h2 class="section-title"><span class="num">02</span>Assumptions &amp; simulation boundaries</h2>
-      <p>No physical hardware exists for this project, and that's stated up front rather than glossed over. What's simulated, what's real, and why:</p>
+      <h2 class="section-title"><span class="num">02</span>Assumptions &amp; scope boundaries</h2>
+      <p>What's real, what's deliberately out of scope, and why — stated up front rather than glossed over:</p>
     </section>
 
     <section id="s2b" class="wide" style="margin-top:-2rem;">
       <div class="table-wrap"><table>
-        <thead><tr><th style="width:16%">Real-world piece</th><th style="width:20%">What this project does instead</th><th style="width:44%">Why this is the right call</th><th style="width:20%">Where the "real" part lives</th></tr></thead>
+        <thead><tr><th style="width:16%">Piece</th><th style="width:20%">What this project does</th><th style="width:44%">Why this is the right call</th><th style="width:20%">Where it lives</th></tr></thead>
         <tbody>
-          <tr><td>Physical MCU, PPG sensor, accelerometer, radio</td><td><code>firmware-simulator/</code>, a standalone Python process generating synthetic waveforms</td><td>Fastest way to demonstrate real firmware <em>thinking</em> — state machine, sampling loop, bounded buffering, a GATT server — without an embedded toolchain. The domain/application code is framework-free and ports cleanly to C/Zephyr later; only the syntax would change, not the design.</td><td><code>firmware-simulator/domain/</code>, <code>application/</code> — zero I/O, testable with a bare Python interpreter</td></tr>
-          <tr><td>The BLE radio link</td><td>A WebSocket carrying the same bytes a real BLE link would carry</td><td><strong>BLE protocol design is the actual evaluation criterion, not the antenna.</strong> The brief explicitly allows a mocked radio. Real service/characteristic UUIDs, binary encoding, MTU framing, and notify/write semantics are all genuinely specified — swapping the WebSocket for BlueZ or a platform BLE stack later changes zero bytes of the protocol.</td><td><code>docs/03</code> §4; only <code>mock_ble_sink.py</code> (firmware) and <code>MockTransport.js</code> (SDK) know a WebSocket is involved</td></tr>
-          <tr><td>A native iOS/Android app</td><td>A React web app</td><td>BLE is mocked regardless of what platform the app runs on, so "native" wouldn't buy any additional reality here — and Safari on iOS doesn't support the Web Bluetooth API at all, so a <em>web</em> app could never reach real BLE even if we built it. The app consumes the SDK through the exact same port a native app would.</td><td><code>docs/04</code> §2, §7</td></tr>
-          <tr><td>A managed IoT/cloud stack (MQTT, time-series DB, multi-tenant auth)</td><td>A single FastAPI service + SQLite (Postgres-ready)</td><td>The backend is cloud-hosted regardless of whether the device is real, so it's built for real from the start — this is the one layer with no simulation in it at all.</td><td><code>backend/</code> — no mocking anywhere in this component</td></tr>
+          <tr><td>Device firmware + BLE radio</td><td>A real ESP32-C6 running a genuine NimBLE GAP/GATT stack — real service/characteristic UUIDs, binary encoding, MTU framing, protobuf for the Control Point channel</td><td><strong>BLE protocol design and full-lifecycle understanding are explicit evaluation criteria</strong> — a mocked radio was the lean-first starting point (M1–M3), replaced once real hardware became the actual deliverable, not left as a permanent stand-in.</td><td><code>docs/15_BLE_SDK_Deep_Dive.html</code>; only <code>firmware-esp32/main/adapters/ble_gatt_profile.c</code> (firmware) and <code>BleTransportNative.js</code> (SDK) own wire-format specifics</td></tr>
+          <tr><td>A native iOS/Android app</td><td><code>companion-app-native/</code>, React Native (bare CLI, not Expo)</td><td>Real BLE (pairing, connection parameters, background behavior) needs a real native runtime — Web Bluetooth structurally can't expose any of that to a web page, and has no Safari/iOS support at all.</td><td><code>docs/04</code></td></tr>
+          <tr><td>A managed IoT/cloud stack (MQTT, time-series DB, multi-tenant auth)</td><td>A single FastAPI service + SQLite (Postgres-ready)</td><td>The backend is cloud-hosted regardless of device reality, so it's built for real from the start — this is the one layer with no simulation in it at all.</td><td><code>backend/</code> — no mocking anywhere in this component</td></tr>
           <tr><td>A device fleet, multiple users</td><td>One demo device (<code>sim-device-001</code>), one implicit user</td><td>Explicitly descoped (M4/M5, "Flex" — attempt only if ahead of schedule); the schema already keys everything by <code>device_id</code> so it isn't a redesign later, just more rows.</td><td><code>backend/domain/models.py</code></td></tr>
           <tr><td>Real multi-user auth</td><td>A single static bearer token</td><td>"Auth <em>shape</em> realistic, auth <em>strength</em> minimal" — every endpoint requires the token, so the shape of a real system is there, but there's no login flow, no per-user isolation, no OAuth.</td><td><code>backend/delivery/auth.py</code></td></tr>
           <tr><td>Sleep, SpO2</td><td>Not built</td><td>Heart rate + step count (+ battery, + device status) is the metrics scope; sleep/SpO2 were always stretch goals, never core.</td><td><code>docs/01</code> §5</td></tr>
           <tr><td>Derived analytics (trends, alerts)</td><td>Not built (M4, Flex)</td><td>Self-defined addition to the original plan, not in the brief's core "should include" list — downgraded once the 2-hours/day timeline made trade-offs explicit.</td><td><code>docs/07</code></td></tr>
         </tbody>
       </table></div>
-      <p style="max-width:var(--measure); color:var(--muted); font-style:italic;">The demo is meant to say "this is a simulated device" out loud, not imply real hardware — that's a design principle, not an afterthought.</p>
+      <p style="max-width:var(--measure); color:var(--muted); font-style:italic;">Genuinely real where it counts for the evaluation criteria (the BLE protocol, the SDK, the firmware, the native app); deliberately descoped where it doesn't (fleet/multi-user, derived analytics) — a design principle, not an afterthought.</p>
     </section>
 
     <section id="s3">
@@ -253,13 +252,13 @@
         <pre><code>L8  Admin / Analytics Dashboard    — not built (Flex)
 L7  Analytics &amp; Insight Engine     — not built (Flex)
 L6  Cloud Backend &amp; Data Platform  — backend/
-L5  Mobile Companion App           — companion-app/
+L5  Mobile Companion App           — companion-app-native/
 L4  SDK                            — sdk/  (reusable BLE abstraction)
-L3  Connectivity (BLE GATT)        — the protocol in docs/03 §4, carried over a mocked transport
-L2  Firmware                       — firmware-simulator/
-L1  Hardware / Sensors             — simulated inside firmware-simulator/domain/</code></pre>
+L3  Connectivity (BLE GATT)        — the real protocol, docs/15_BLE_SDK_Deep_Dive.html §2, over a genuine Bluetooth radio
+L2  Firmware                       — firmware-esp32/  (real ESP32-C6, NimBLE)
+L1  Hardware / Sensors             — a real ESP32-C6 board; sensor data is generated in domain/waveform.c since there's no physical PPG/accelerometer wired up</code></pre>
       </div>
-      <p>Data flows up (sensor → insight); control flows down (config, OTA, commands). L4 (the SDK) is the newest layer, added specifically because "a reusable SDK that abstracts BLE communication" turned out to be its own required, separately-evaluated deliverable, not something the mobile app could just do inline.</p>
+      <p>Data flows up (sensor → insight); control flows down (config, OTA, commands). L4 (the SDK) was added specifically because "a reusable SDK that abstracts BLE communication" turned out to be its own required, separately-evaluated deliverable, not something the mobile app could just do inline. L1/L2/L3 were originally a mocked stand-in (a Python process over a WebSocket) before a real-hardware pivot made them genuinely real.</p>
 
       <h3 class="subsection-title">3.2 System-level data flow</h3>
     </section>
@@ -275,23 +274,22 @@ flowchart LR
     classDef adapters fill:#F3EAD4,stroke:#96721E,color:#5E4713,stroke-width:1.5px
     classDef delivery fill:#E6EAF0,stroke:#4A5C78,color:#2E3A4D,stroke-width:1.5px
 
-    subgraph DEV["Firmware Simulator (device)"]
+    subgraph DEV["Firmware (real ESP32-C6)"]
         WG["Waveform Generator (domain)"] --&gt; SM["Connection State Machine (domain)"]
         SM --&gt; UC1["Sampling Use Case (application)"]
-        UC1 --&gt; SINK["Mock-BLE Sink (adapter)&lt;br/&gt;real GATT profile, mocked radio"]
+        UC1 --&gt; SINK["ble_gatt_profile.c (adapter)&lt;br/&gt;real GATT profile, real NimBLE radio"]
     end
 
-    SINK --&gt;|"binary GATT frames&lt;br/&gt;(docs/03 §4)"| MT
+    SINK --&gt;|"real Bluetooth&lt;br/&gt;(docs/15 §2)"| MT
 
     subgraph SDKX["SDK"]
-        MT["MockTransport (adapter)"] --&gt; WC["WearableClient (application)"]
-        WC --&gt; PROTO["protocol.decode (domain)"]
+        MT["BleTransportNative (adapter)&lt;br/&gt;owns protocol encode/decode"] --&gt; WC["WearableClient (application)"]
     end
 
     WC --&gt;|"5 typed events:&lt;br/&gt;heartRate, stepCount, batteryLevel,&lt;br/&gt;statusChange, disconnected"| CONN
 
-    subgraph APPX["Companion App"]
-        CONN["wearableClientDeviceConnection&lt;br/&gt;(adapter)"] --&gt; VS["liveViewState (domain)&lt;br/&gt;via useLiveView (application)"]
+    subgraph APPX["Companion App (React Native)"]
+        CONN["nativeDeviceConnection&lt;br/&gt;(adapter)"] --&gt; VS["liveViewState (domain)&lt;br/&gt;via useLiveView (application)"]
         VS --&gt; UI["LiveScreen (delivery)"]
     end
 
@@ -304,7 +302,7 @@ flowchart LR
 
     QAPI --&gt;|"latest-on-load snapshot"| VS
 
-    class WG,SM,PROTO,VS domain
+    class WG,SM,VS domain
     class UC1,WC,ING application
     class SINK,MT,CONN,REPO adapters
     class UI,QAPI delivery
@@ -320,10 +318,10 @@ flowchart LR
       <div class="table-wrap"><table>
         <thead><tr><th>Component</th><th>v1 (built)</th><th>Upgrade path (not built, but the seam exists)</th></tr></thead>
         <tbody>
-          <tr><td>Firmware</td><td>Standalone Python process, real GATT profile over a mocked transport</td><td>Real BLE peripheral (BlueZ), then C/Zephyr on real silicon</td></tr>
-          <tr><td>Connectivity</td><td>WebSocket carrying binary GATT frames</td><td>Same protocol, real radio underneath</td></tr>
-          <tr><td>SDK</td><td><code>MockTransport</code> (WebSocket) behind the <code>Transport</code> port</td><td><code>BleTransport</code> (Web Bluetooth / <code>react-native-ble-plx</code>) implementing the same port</td></tr>
-          <tr><td>Companion app</td><td>Web app, consuming the SDK</td><td>React Native/Flutter, same SDK</td></tr>
+          <tr><td>Firmware</td><td>~~Standalone Python process over a mocked transport~~ — <strong>upgraded</strong>: a real ESP32-C6 running NimBLE, hardware-verified live</td><td>Done — see §10</td></tr>
+          <tr><td>Connectivity</td><td>~~WebSocket carrying binary GATT frames~~ — <strong>upgraded</strong>: real Bluetooth carrying the same protocol</td><td>Done</td></tr>
+          <tr><td>SDK</td><td><code>BleTransportNative</code> (real BLE, via <code>react-native-ble-manager</code>) behind the <code>Transport</code> port</td><td>Same port could take a second real transport if a future product needed one</td></tr>
+          <tr><td>Companion app</td><td>~~Web app, consuming the SDK~~ — <strong>upgraded</strong>: React Native, real BLE, hardware-verified live</td><td>Done</td></tr>
           <tr><td>Backend</td><td>FastAPI + SQLite</td><td>Same code, Postgres via <code>DATABASE_URL</code></td></tr>
           <tr><td>Auth</td><td>Single static token</td><td>Cognito/Auth0, multi-user</td></tr>
           <tr><td>Analytics</td><td>Not built</td><td>Rule-based aggregates → ML scoring</td></tr>
@@ -336,7 +334,7 @@ flowchart LR
       <h2 class="section-title"><span class="num">04</span>Clean architecture — the mechanism that makes it work</h2>
 
       <h3 class="subsection-title">4.1 The rule</h3>
-      <p>Every component (<code>firmware-simulator/</code>, <code>backend/</code>, <code>companion-app/</code>, and <code>sdk/</code> as a library) is organized into four layers:</p>
+      <p>Every component (<code>firmware-esp32/</code>, <code>backend/</code>, <code>companion-app-native/</code>, and <code>sdk/</code> as a library) is organized into four layers:</p>
       <ul>
         <li><strong>domain/</strong> — pure business rules and entities. No knowledge of databases, networks, frameworks, or UI. Unit-testable with zero mocks.</li>
         <li><strong>application/</strong> — orchestrates domain logic for one operation, through <strong>ports</strong> (interfaces) it defines for whatever it needs from the outside world.</li>
@@ -361,10 +359,10 @@ adapters  --imports--&gt;  the same port interfaces application/domain define</c
       <div class="table-wrap"><table>
         <thead><tr><th>Component</th><th><span class="tag tag-domain">domain/</span></th><th><span class="tag tag-application">application/</span></th><th><span class="tag tag-adapters">adapters/</span></th><th><span class="tag tag-delivery">delivery/</span></th></tr></thead>
         <tbody>
-          <tr><td><code>firmware-simulator/</code></td><td><code>models.py</code> (readings, <code>DeviceStatus</code>), <code>waveform.py</code>, <code>state_machine.py</code>, <code>buffer.py</code>, <code>control.py</code></td><td><code>sampling.py</code> (<code>SamplingUseCase</code>), <code>ports.py</code></td><td><code>gatt_codec.py</code>, <code>mock_ble_sink.py</code>, <code>clock.py</code></td><td><code>cli.py</code> (composition root)</td></tr>
+          <tr><td><code>firmware-esp32/</code> (C)</td><td><code>models.h</code> (readings, <code>DeviceStatus</code>), <code>waveform.c</code>, <code>state_machine.c</code>, <code>buffer.c</code>, <code>control.h</code></td><td><code>sampling.c</code></td><td><code>ble_gatt_profile.c</code> (product-specific) built on <code>components/ble_peripheral_sdk/</code> (generic)</td><td><code>main.c</code> (composition root)</td></tr>
           <tr><td><code>backend/</code></td><td><code>models.py</code> (<code>Reading</code>, <code>Device</code>), <code>validation.py</code></td><td><code>ingest.py</code>, <code>list_readings.py</code>, <code>ports.py</code></td><td><code>db.py</code>, <code>sqlalchemy_repositories.py</code>, <code>clock.py</code></td><td><code>main.py</code>, <code>schemas.py</code>, <code>auth.py</code></td></tr>
-          <tr><td><code>companion-app/</code></td><td><code>liveViewState.js</code>, <code>readingBatcher.js</code></td><td><code>useLiveView.js</code>, <code>ports.js</code></td><td><code>backendClient.js</code>, <code>wearableClientDeviceConnection.js</code></td><td><code>App.jsx</code> (composition root), every screen</td></tr>
-          <tr><td><code>sdk/</code></td><td><code>models.js</code> (reading shapes)</td><td><code>WearableClient.js</code>, <code>ports.js</code></td><td><code>protocol.js</code>, <code>MockTransport.js</code></td><td><em>(none — a library has no delivery layer of its own)</em></td></tr>
+          <tr><td><code>companion-app-native/</code> + <code>companion-core/</code></td><td><code>liveViewState.js</code>, <code>readingBatcher.js</code> (shared, <code>companion-core/</code>)</td><td><code>useLiveView.js</code>, <code>ports.js</code> (shared)</td><td><code>backendClient.js</code>, <code>nativeDeviceConnection.js</code></td><td><code>App.tsx</code> (composition root), every screen</td></tr>
+          <tr><td><code>sdk/</code></td><td><code>models.js</code> (reading shapes)</td><td><code>WearableClient.js</code>, <code>ports.js</code></td><td><code>protocol.js</code>, <code>control.pb.js</code>, <code>BleTransportNative.js</code></td><td><em>(none — a library has no delivery layer of its own)</em></td></tr>
         </tbody>
       </table></div>
     </section>
@@ -376,6 +374,7 @@ adapters  --imports--&gt;  the same port interfaces application/domain define</c
         <li><strong>M1 → M3.1:</strong> the wire format changed from JSON text to packed binary GATT frames. Only <code>mock_ble_sink.py</code> (adapter) and the new <code>gatt_codec.py</code> (adapter) changed shape; <code>SamplingUseCase.tick()</code>'s actual sequence of "read domain models → check state → publish or buffer" didn't change at all.</li>
         <li><strong>M3.3:</strong> the companion app's <code>websocketDeviceConnection.js</code> was deleted and replaced by <code>wearableClientDeviceConnection.js</code>, wrapping the entire new SDK instead of a raw socket. <code>domain/liveViewState.js</code> and every <code>delivery/</code> screen needed <strong>zero changes</strong> — verified by running the exact same 12 tests unmodified afterward.</li>
         <li><strong>M1 → M2:</strong> the backend was inserted as an entirely new component and a second data path, alongside the existing WebSocket path, without touching the M1 adapter at all.</li>
+        <li><strong>The real-hardware pivot (2026-07-29 to 31):</strong> the biggest swap of all — the mocked firmware (Python/WebSocket) was replaced by a real ESP32-C6 running NimBLE, and the web companion app by a React Native one over real Bluetooth. <code>WearableClient</code>, the SDK's public facade, needed <strong>zero changes</strong> — only a new adapter (<code>BleTransportNative.js</code>) was added, implementing the exact same <code>Transport</code> port the mock always had. Once this real chain was fully working, the mocked one was removed entirely rather than kept alongside it.</li>
       </ol>
       <p style="color:var(--muted);">None of these are hypothetical "the architecture would allow this" claims — each is a commit in this repo's history you can point to.</p>
     </section>
@@ -384,11 +383,11 @@ adapters  --imports--&gt;  the same port interfaces application/domain define</c
       <h2 class="section-title"><span class="num">05</span>The SDK — why it exists and how it fits</h2>
 
       <h3 class="subsection-title">5.1 Purpose</h3>
-      <p>A standalone, reusable client library that hides the BLE protocol (services, characteristics, binary encoding, MTU framing) behind a small API, so an app author never touches raw bytes or transport details. "Reusable" is made concretely true, not just claimed: the companion app is the SDK's first consumer, not its only possible one — <code>sdk/examples/standalone-demo.js</code> is a second, completely independent consumer (a plain Node script) that proves the same point.</p>
+      <p>A standalone, reusable client library that hides the BLE protocol (services, characteristics, binary encoding, MTU framing, protobuf for Control Point) behind a small API, so an app author never touches raw bytes or transport details. "Reusable" is made concretely true, not just claimed: <code>companion-app-native</code> is the SDK's consumer, but nothing in the SDK's own API assumes a specific app exists on the other end — a second app (or a test script) could sit on the same SDK without knowing anything about GATT.</p>
       <p>This exists as its own component because the real assignment brief lists <strong>"BLE protocol design"</strong> and <strong>"SDK quality and developer experience"</strong> as primary, separately-evaluated criteria — the original self-defined plan had filed this under a stretch goal and missed the SDK entirely. It was inserted as Milestone 3, before analytics, because it's more heavily weighted than the things originally planned first.</p>
 
       <h3 class="subsection-title">5.2 Internal architecture</h3>
-      <p>The SDK mirrors the same domain/application/adapters split as the services, applied to a library. This split went through a real correction on 2026-07-24, prompted by a question about why <code>protocol.js</code> (encode/decode) sat in <code>domain/</code> when the equivalent code in firmware (<code>gatt_codec.py</code>) is an adapter. Fix: <code>domain/models.js</code> now holds the <em>shape</em> of a decoded reading (no wire knowledge); <code>adapters/protocol.js</code> holds the byte-level translation (moved out of <code>domain/</code>). That move surfaced a sharper issue — <code>WearableClient</code> was still calling <code>decode()</code>/<code>encode*()</code> directly, which only worked while <code>protocol.js</code> was <code>domain/</code>. Fixed by pushing wire translation entirely into <code>MockTransport.js</code>, so the <code>Transport</code> port now exchanges decoded readings and semantic <code>ControlCommand</code>s, never bytes:</p>
+      <p>The SDK mirrors the same domain/application/adapters split as the services, applied to a library. This split went through a real correction on 2026-07-24, prompted by a question about why <code>protocol.js</code> (encode/decode) sat in <code>domain/</code> when the equivalent code in firmware (<code>gatt_codec.py</code>) is an adapter. Fix: <code>domain/models.js</code> now holds the <em>shape</em> of a decoded reading (no wire knowledge); <code>adapters/protocol.js</code> holds the byte-level translation (moved out of <code>domain/</code>). That move surfaced a sharper issue — <code>WearableClient</code> was still calling <code>decode()</code>/<code>encode*()</code> directly, which only worked while <code>protocol.js</code> was <code>domain/</code>. Fixed by pushing wire translation entirely into the transport adapter (<code>MockTransport.js</code> at the time, since replaced by <code>BleTransportNative.js</code> once real hardware existed), so the <code>Transport</code> port exchanges decoded readings and semantic <code>ControlCommand</code>s, never bytes:</p>
     </section>
 
     <section id="s5b" class="wide" style="margin-top:-2rem;">
@@ -406,12 +405,12 @@ flowchart TB
     subgraph M1["domain/models.js"]
         MDL["heartRateReading / batteryLevelReading /&lt;br/&gt;stepCountReading / statusChangeReading"]
     end
-    subgraph P1["adapters/protocol.js"]
+    subgraph P1["adapters/protocol.js + control.pb.js"]
         DEC["decode(frame) → constructs a domain/models.js shape"]
-        ENC["encodeSetPlaybackSpeed / encodeRequestSync / encodeOtaStub → bytes"]
+        ENC["encodeSetPlaybackSpeed / encodeRequestSync / encodeOtaStub / encodeSetActivityMode → bytes&lt;br/&gt;(Control Point: protobuf via control.pb.js)"]
     end
-    subgraph AD1["adapters/MockTransport.js"]
-        MT["owns the real WebSocket + reconnect backoff&lt;br/&gt;+ calls decode/encode — bytes never leave here"]
+    subgraph AD1["adapters/BleTransportNative.js"]
+        MT["owns the real BLE connection (react-native-ble-manager)&lt;br/&gt;+ calls decode/encode — bytes never leave here"]
     end
     subgraph A1["application"]
         WC["WearableClient (facade)&lt;br/&gt;connect, on(event,cb), sendControl, disconnect&lt;br/&gt;+ missedCount gap tracking — touches no bytes"]
@@ -423,7 +422,7 @@ flowchart TB
     ENC --&gt; MT
     MT --&gt;|"decoded reading"| PORT --&gt; WC
     WC --&gt;|"ControlCommand {name, params}"| PORT --&gt; MT
-    WC --&gt;|"5 typed events"| CONSUMER["Consumer:&lt;br/&gt;companion app OR standalone-demo.js"]
+    WC --&gt;|"5 typed events"| CONSUMER["Consumer:&lt;br/&gt;companion-app-native"]
 
     class MDL domain
     class WC application
@@ -440,29 +439,30 @@ flowchart TB
       <h3 class="subsection-title">5.3 Public API</h3>
       <div class="code-block">
         <figcaption><span class="tag tag-delivery">example</span><span class="code-path">consumer code</span></figcaption>
-        <pre><code>import { WearableClient, createMockTransport } from '@wearables-poc/sdk'
+        <pre><code>import { WearableClient } from '@wearables-poc/sdk'
+import { createBleTransportNative } from '@wearables-poc/sdk/src/adapters/BleTransportNative.js'
 
-const client = new WearableClient({ transport: createMockTransport({ url: 'ws://localhost:8765' }) })
+const client = new WearableClient({ transport: createBleTransportNative() })
 
 await client.connect('sim-device-001')
 client.on('heartRate', (r) =&gt; { /* { bpm, seq, missedCount, ts } */ })
 client.on('stepCount', (r) =&gt; { /* { cumulative, delta, missedCount, ts } */ })
 client.on('batteryLevel', (r) =&gt; { /* { percent, isLow, missedCount, ts } */ })
 client.on('statusChange', (status) =&gt; { /* 'STREAMING' | 'RECONNECTING' | ... */ })
-client.on('disconnected', () =&gt; { /* the socket itself was lost */ })
+client.on('disconnected', () =&gt; { /* the connection itself was lost */ })
 
-await client.sendControl('setPlaybackSpeed', { multiplier: 10 })
+await client.sendControl('setActivityMode', { mode: 'workout' })
 await client.disconnect()</code></pre>
       </div>
 
       <h3 class="subsection-title">5.4 Design decisions specific to the SDK</h3>
       <ul>
-        <li><strong><code>WearableClient</code> takes an injected <code>Transport</code> instance, not a <code>{transport:'mock'}</code> string.</strong> If the constructor accepted a string and built the transport internally, <code>WearableClient</code> (application) would have to import <code>MockTransport</code> (a concrete adapter) — exactly the rule violated and fixed twice in the companion app. The composition root always builds the transport and injects it.</li>
+        <li><strong><code>WearableClient</code> takes an injected <code>Transport</code> instance, not a <code>{transport:'mock'}</code> string.</strong> If the constructor accepted a string and built the transport internally, <code>WearableClient</code> (application) would have to import a concrete adapter — exactly the rule violated and fixed twice in the companion app. The composition root always builds the transport and injects it.</li>
         <li><strong>The <code>Transport</code> port has 5 methods, not 4</strong> (<code>connect</code>, <code>disconnect</code>, <code>write</code>, <code>onNotification</code>, plus <code>onDisconnect</code>). A socket can drop with no GATT notification to explain it, so <code>WearableClient</code> needs a channel for that distinct from decoded readings.</li>
         <li><strong>Two separate signals, not one:</strong> <code>statusChange</code> re-emits the <em>device's own</em> reported state (a real decoded <code>DeviceStatusReading</code>); <code>disconnected</code> fires when the <em>transport</em> loses its socket. These are genuinely different failure modes and collapsing them would hide that.</li>
         <li><strong><code>missedCount</code> is computed and surfaced, not hidden.</strong> BLE notifications have no delivery guarantee — pretending otherwise would be dishonest about what real BLE actually behaves like.</li>
         <li><strong><code>ts</code> is stamped at decode time (<code>Date.now()</code>), not read off the wire</strong> — the GATT profile never encodes a timestamp (real BLE doesn't either); a receiver times its own receipt, it doesn't trust a peripheral's clock.</li>
-        <li><strong><code>Transport.write</code>/<code>onNotification</code> exchange decoded readings and semantic <code>ControlCommand</code>s, not raw bytes.</strong> <code>WearableClient</code> (application) doesn't import <code>protocol.js</code> or <code>models.js</code> at all — <code>MockTransport</code> (adapter) owns encode/decode entirely, mirroring <code>mock_ble_sink.py</code>, which decodes a Control Point write into a domain command <em>before</em> calling into the use case. This was a direct fix, not an original design choice: <code>protocol.js</code> originally lived in <code>domain/</code> and <code>WearableClient</code> called it directly, which was fine until <code>protocol.js</code> was reclassified as <code>adapters/</code> — at which point the same call became application importing a concrete adapter, the mirror image of the <code>mock_ble_sink.py</code> violation fixed the same day.</li>
+        <li><strong><code>Transport.write</code>/<code>onNotification</code> exchange decoded readings and semantic <code>ControlCommand</code>s, not raw bytes.</strong> <code>WearableClient</code> (application) doesn't import <code>protocol.js</code> or <code>models.js</code> at all — <code>BleTransportNative</code> (adapter) owns encode/decode entirely, mirroring the firmware's own <code>ble_gatt_profile.c</code>, which decodes a Control Point write into a domain command <em>before</em> calling into the application layer. This was a direct fix, not an original design choice: <code>protocol.js</code> originally lived in <code>domain/</code> and <code>WearableClient</code> called it directly, which was fine until <code>protocol.js</code> was reclassified as <code>adapters/</code> — at which point the same call became application importing a concrete adapter.</li>
       </ul>
     </section>
 
@@ -473,8 +473,8 @@ await client.disconnect()</code></pre>
         <thead><tr><th style="width:2.5rem;">#</th><th style="width:26%">Decision</th><th>Rationale</th></tr></thead>
         <tbody>
           <tr><td class="num">1</td><td>Lean-first build order: cheapest viable option first, upgrade only if time permits</td><td>Keeps the <em>interface</em> stable while the <em>implementation</em> upgrades — this is the whole reason clean architecture was mandated (#6), not a separate concern</td></tr>
-          <tr><td class="num">2</td><td>Firmware simulated as a standalone Python process, not an embedded toolchain</td><td>Speed of iteration matters more than realism at this stage; the state-machine/contract design ports cleanly to C/Zephyr later — the design work isn't wasted, only the syntax changes</td></tr>
-          <tr><td class="num">3</td><td>Companion app is a web app, not native</td><td>BLE is mocked regardless of platform; avoids app-store/pairing friction; and Safari's total lack of Web Bluetooth support means a <em>web</em> app specifically could never reach real BLE anyway</td></tr>
+          <tr><td class="num">2</td><td><s>Firmware simulated as a standalone Python process, not an embedded toolchain</s> — <strong>superseded, #20</strong></td><td>Speed of iteration mattered more than realism at this stage (M1–M3); the state-machine/contract design ported cleanly to C on real ESP32-C6 silicon later — the design work wasn't wasted, only the syntax changed</td></tr>
+          <tr><td class="num">3</td><td><s>Companion app is a web app, not native</s> — <strong>superseded, #20</strong></td><td>BLE was mocked regardless of platform at the time (M1–M3); avoided app-store/pairing friction while iterating — superseded once real BLE (which Safari/web can't reach at all) became the actual deliverable</td></tr>
           <tr><td class="num">4</td><td>Backend built "for real" from the start, no mocking</td><td>It's cloud-hosted regardless of whether the device is real — genuinely a strength for "system architecture"/"scalability" evaluation, not a shortcut</td></tr>
           <tr><td class="num">5</td><td>SQLite by default, Postgres via a config swap (<code>DATABASE_URL</code>)</td><td>Zero-install demo speed now; the adapter-swap story (§4.3) applies to the backend's own storage too, not just the device connection</td></tr>
           <tr><td class="num">6</td><td>Clean/hexagonal architecture mandated for every component</td><td>The single mechanism that makes decisions 1–5 actually cheap to execute instead of aspirational; domain/application are unit-testable with zero mocks as a direct consequence</td></tr>
@@ -491,6 +491,8 @@ await client.disconnect()</code></pre>
           <tr><td class="num">17</td><td>Single static bearer token; no login flow, no per-user auth</td><td>"Auth shape realistic, auth strength minimal" is the deliberate lean choice for a single-demo-user POC; multi-user is explicitly Flex</td></tr>
           <tr><td class="num">18</td><td>Manual, live verification treated as mandatory at every milestone, not optional</td><td>Automated tests never once caught the real bugs found this way (§6.1) — passing tests were never treated as equivalent to a working feature</td></tr>
           <tr><td class="num">19</td><td>Git: one commit + tag per milestone; a narrative explanation doc per milestone; the journey log appended continuously</td><td>The project's real history needed to be reconstructible without digging through chat, given how non-linear an interview-prep build actually is</td></tr>
+          <tr><td class="num">20</td><td>Real-hardware pivot: mocked firmware/transport/app replaced with a real ESP32-C6 + NimBLE and a React Native app over genuine Bluetooth — then the mocked chain removed entirely, not kept alongside</td><td>Direct interviewer feedback: full BLE-lifecycle understanding, not just a protocol design on paper, was the actual ask. Once the real chain fully worked, keeping the mocked one around was unrelated surface area, not a safety net — see <code>docs/00_Journey_Log.md</code></td></tr>
+          <tr><td class="num">21</td><td>Control Point migrated to a real protobuf schema (<code>proto/control.proto</code>), independently compiled into C (nanopb), JS (protobufjs), and Python — <em>not</em> applied to the other four characteristics</td><td>A second explicit interviewer ask, scoped deliberately: Control Point is this project's own, genuinely variable-shaped command channel — the right fit for schema-driven codegen. The SIG-standard/fixed-shape characteristics stayed hand-packed, since protobuf's tag overhead there is pure cost with nothing to offset it. Full writeup: <code>docs/15_BLE_SDK_Deep_Dive.html</code> §13</td></tr>
         </tbody>
       </table></div>
 
@@ -534,20 +536,20 @@ stateDiagram-v2
 <pre class="mermaid">
 %%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'17px', 'primaryColor':'#EAEEF0', 'primaryTextColor':'#101820', 'primaryBorderColor':'#57666D', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'actorTextColor':'#101820', 'actorBkg':'#EAEEF0', 'signalColor':'#57666D', 'signalTextColor':'#101820', 'noteBkgColor':'#F3EAD4', 'noteTextColor':'#5E4713', 'mainBkg':'#EAEEF0', 'nodeBorder':'#57666D', 'labelColor':'#101820', 'stateBkg':'#EAEEF0', 'stateLabelColor':'#101820', 'labelBackgroundColor':'#FBFCFC', 'labelTextColor':'#101820', 'transitionColor':'#57666D', 'transitionLabelColor':'#101820', 'compositeBackground':'#FBFCFC', 'compositeTitleBackground':'#EAEEF0'}}}%%
 sequenceDiagram
-    participant Tick as SamplingUseCase.tick()
-    participant Codec as gatt_codec.encode_reading()
-    participant Sink as MockBleReadingsSink
-    participant MT as MockTransport (SDK)
+    participant Tick as sampling.c tick()
+    participant Enc as ble_gatt_profile.c encode_heart_rate()
+    participant SDK as ble_peripheral_sdk_notify()
+    participant MT as BleTransportNative (SDK)
     participant WC as WearableClient (SDK)
-    participant Adapter as wearableClientDeviceConnection (app)
+    participant Adapter as nativeDeviceConnection (app)
     participant Reducer as liveViewState reducer (app)
     participant UI as LiveScreen (app)
 
-    Tick-&gt;&gt;Tick: WaveformGenerator.tick() → 74 bpm
-    Tick-&gt;&gt;Sink: publish(HeartRateReading)
-    Sink-&gt;&gt;Codec: encode_reading(reading)
-    Codec--&gt;&gt;Sink: bytes [0x01, flags, value, seq]
-    Sink-&gt;&gt;MT: WebSocket binary frame
+    Tick-&gt;&gt;Tick: waveform_tick() → 74 bpm
+    Tick-&gt;&gt;Enc: publish_or_buffer(HeartRateReading)
+    Enc-&gt;&gt;Enc: encode_heart_rate(reading) → 4 bytes
+    Enc-&gt;&gt;SDK: notify(hr_measurement_handle, bytes)
+    SDK-&gt;&gt;MT: real BLE notification
     MT-&gt;&gt;WC: onNotification(bytes)
     WC-&gt;&gt;WC: protocol.decode(bytes) → {bpm, seq}
     WC-&gt;&gt;WC: track missedCount
@@ -559,24 +561,25 @@ sequenceDiagram
         </div>
       </figure>
 
-      <h3 class="subsection-title" style="max-width:var(--measure);">7.3 Control command round trip (<code>setPlaybackSpeed</code>)</h3>
+      <h3 class="subsection-title" style="max-width:var(--measure);">7.3 Control command round trip (<code>setActivityMode</code>, protobuf)</h3>
       <figure class="diagram">
         <div class="mermaid-card">
 <pre class="mermaid">
 %%{init: {'theme':'base', 'themeVariables': {'fontFamily':'ui-monospace, monospace', 'fontSize':'17px', 'primaryColor':'#EAEEF0', 'primaryTextColor':'#101820', 'primaryBorderColor':'#57666D', 'lineColor':'#57666D', 'edgeLabelBackground':'#FBFCFC', 'textColor':'#101820', 'actorTextColor':'#101820', 'actorBkg':'#EAEEF0', 'signalColor':'#57666D', 'signalTextColor':'#101820', 'noteBkgColor':'#F3EAD4', 'noteTextColor':'#5E4713', 'mainBkg':'#EAEEF0', 'nodeBorder':'#57666D', 'labelColor':'#101820', 'stateBkg':'#EAEEF0', 'stateLabelColor':'#101820', 'labelBackgroundColor':'#FBFCFC', 'labelTextColor':'#101820', 'transitionColor':'#57666D', 'transitionLabelColor':'#101820', 'compositeBackground':'#FBFCFC', 'compositeTitleBackground':'#EAEEF0'}}}%%
 sequenceDiagram
     participant Client as WearableClient
-    participant MT as MockTransport
-    participant Sink as MockBleReadingsSink
-    participant UseCase as SamplingUseCase
+    participant MT as BleTransportNative
+    participant Profile as ble_gatt_profile.c
+    participant SDK2 as sampling.c
 
-    Client-&gt;&gt;MT: write(encodeSetPlaybackSpeed(10.0))
-    MT-&gt;&gt;Sink: binary write, char_id=0x05
-    Sink-&gt;&gt;Sink: decode_control_write() → SetPlaybackSpeedCommand
-    Sink-&gt;&gt;UseCase: handle_control(command)
-    UseCase-&gt;&gt;UseCase: clock.set_speed(10.0)
-    UseCase--&gt;&gt;Sink: ControlResult(success=True, "speed=10x")
-    Sink-&gt;&gt;MT: response frame, char_id=0x05
+    Client-&gt;&gt;MT: write(encodeSetActivityMode('workout'))
+    MT-&gt;&gt;Profile: real BLE write, Control Point characteristic&lt;br/&gt;(protobuf ControlCommand bytes)
+    Profile-&gt;&gt;Profile: pb_decode() → which_command=set_activity_mode
+    Profile-&gt;&gt;SDK2: control_write_handler(CONTROL_OP_SET_ACTIVITY_MODE, mode)
+    SDK2-&gt;&gt;SDK2: waveform_set_forced_mode(workout)
+    SDK2--&gt;&gt;Profile: control_result_t{success=true, "mode=1"}
+    Profile-&gt;&gt;Profile: pb_encode() → protobuf ControlResponse bytes
+    Profile-&gt;&gt;MT: notify, Control Point characteristic
     MT-&gt;&gt;Client: resolves pending sendControl() promise
 </pre>
         </div>
@@ -640,44 +643,53 @@ sequenceDiagram
       <h2 class="section-title"><span class="num">08</span>Layer-by-layer walkthroughs — the actual function calls</h2>
       <p style="max-width:var(--measure);">This section exists to answer one question concretely: <em>when a reading moves through this system, which layer calls which, and does the import direction actually match the dependency rule in §4.1?</em> Three features, traced with real function names from the actual source.</p>
 
-      <h3 class="subsection-title" style="max-width:var(--measure);">8.1 Feature: heart rate reading, tick to wire (firmware simulator)</h3>
+      <h3 class="subsection-title" style="max-width:var(--measure);">8.1 Feature: heart rate reading, tick to wire (real ESP32-C6)</h3>
 
       <div class="code-block">
-        <figcaption><span class="tag tag-application">application</span><span class="code-path">application/sampling.py — SamplingUseCase.tick()</span></figcaption>
-        <pre><code>async def tick(self) -&gt; None:
-    ts = self._clock.now()                                          # → PORT: ClockSource
-    hr = self._waveform.tick(self._tick_seconds)                    # → DOMAIN: WaveformGenerator
-    cumulative, delta = self._steps.tick(..., active=self._waveform.is_active)  # → DOMAIN
-    readings = [
-        HeartRateReading(device_id=..., value=hr,                   # DOMAIN entity, built here
-                          seq=self._next_seq("heart_rate"), ts=ts),
-        ...
-    ]
-    await self._publish_or_buffer(readings)                         # APPLICATION, internal
+        <figcaption><span class="tag tag-application">application</span><span class="code-path">application/sampling.c — tick()</span></figcaption>
+        <pre><code>static void tick(void *arg)
+{
+    uint8_t hr = waveform_tick(&amp;waveform, BASE_TICK_SECONDS);          // → DOMAIN: waveform.c
+    uint32_t cumulative = step_cadence_tick(&amp;steps, BASE_TICK_SECONDS,
+                                             waveform_is_active(&amp;waveform), &amp;step_delta);  // → DOMAIN
 
-async def _publish_or_buffer(self, readings):
-    if self._state_machine.status == DeviceStatus.STREAMING:        # → DOMAIN: ConnectionStateMachine
-        for reading in readings:
-            await self._sink.publish(reading)                       # → PORT: ReadingsSink (interface only)</code></pre>
+    heart_rate_reading_t hr_reading = {.value = hr, .seq = next_seq(&amp;hr_seq)};  // DOMAIN struct, built here
+
+    buffered_reading_t hr_item = {.type = BUFFERED_HEART_RATE};
+    hr_item.value.heart_rate = hr_reading;
+    publish_or_buffer(hr_item);                                          // APPLICATION, internal
+}
+
+static void publish_or_buffer(buffered_reading_t item)
+{
+    if (state_machine.status == CONN_STATUS_STREAMING) {                 // → DOMAIN: state_machine.c
+        publish_reading(&amp;item);                                          // → ADAPTER, via a function pointer boundary
+    } else {
+        reading_buffer_push(&amp;buffer, item);                             // → DOMAIN: buffer.c
+    }
+}</code></pre>
       </div>
 
       <div class="code-block">
-        <figcaption><span class="tag tag-adapters">adapter</span><span class="code-path">adapters/mock_ble_sink.py — MockBleReadingsSink.publish(), implements ReadingsSink</span></figcaption>
-        <pre><code>async def publish(self, reading) -&gt; None:
-    frame = gatt_codec.encode_reading(reading)                       # → ADAPTER: gatt_codec (encoding)
-    for client in list(self._clients):
-        await client.send(frame)                                     # real I/O — websockets library</code></pre>
+        <figcaption><span class="tag tag-adapters">adapter</span><span class="code-path">adapters/ble_gatt_profile.c — ble_gatt_profile_notify_heart_rate()</span></figcaption>
+        <pre><code>void ble_gatt_profile_notify_heart_rate(heart_rate_reading_t reading)
+{
+    uint8_t buf[4];
+    uint16_t len;
+    encode_heart_rate(&amp;reading, buf, &amp;len);                            // → ADAPTER: byte-packing, this file
+    ble_peripheral_sdk_notify(hr_measurement_handle, buf, len);          // → real NimBLE notify, real I/O
+}</code></pre>
       </div>
 
       <div class="code-block">
-        <figcaption><span class="tag tag-delivery">delivery</span><span class="code-path">delivery/cli.py — composition root</span></figcaption>
-        <pre><code>sink = MockBleReadingsSink()
-use_case = SamplingUseCase(..., sink=sink, ...)                       # DELIVERY wires APPLICATION to a concrete ADAPTER</code></pre>
+        <figcaption><span class="tag tag-delivery">delivery</span><span class="code-path">main.c — composition root</span></figcaption>
+        <pre><code>ble_gatt_profile_init(sampling_handle_control_write, sampling_handle_connection_event);
+sampling_init();                                                        // DELIVERY wires APPLICATION to a concrete ADAPTER</code></pre>
       </div>
 
-      <p style="max-width:var(--measure);"><strong>The dependency rule, made checkable:</strong> <code>application/sampling.py</code> has exactly one import from outside <code>domain/</code> and <code>application/</code> — none. Run <code>grep "^from adapters" application/sampling.py</code> and it matches nothing. <code>SamplingUseCase</code>'s constructor parameter is typed as the <code>ReadingsSink</code> <em>Protocol</em>; at runtime it happens to receive a <code>MockBleReadingsSink</code>, but the application code has no idea that class exists.</p>
+      <p style="max-width:var(--measure);"><strong>The dependency rule, made checkable:</strong> <code>application/sampling.c</code> has zero includes from <code>adapters/</code> — only <code>domain/</code> headers and its own. <code>publish_reading()</code> calls into <code>ble_gatt_profile_notify_*</code> functions declared in an adapter header, but the application code never constructs, imports, or knows about the underlying NimBLE/<code>ble_peripheral_sdk</code> machinery those functions sit on top of.</p>
 
-      <h3 class="subsection-title" style="max-width:var(--measure);">8.2 Feature: that same reading arriving in the browser (SDK → companion app)</h3>
+      <h3 class="subsection-title" style="max-width:var(--measure);">8.2 Feature: that same reading arriving on the phone (SDK → companion-app-native)</h3>
 
       <div class="code-block">
         <figcaption><span class="tag tag-adapters">adapter</span><span class="code-path">sdk/src/adapters/protocol.js</span></figcaption>
@@ -687,12 +699,13 @@ use_case = SamplingUseCase(..., sink=sink, ...)                       # DELIVERY
       </div>
 
       <div class="code-block">
-        <figcaption><span class="tag tag-adapters">adapter</span><span class="code-path">sdk/src/adapters/MockTransport.js, implements Transport</span></figcaption>
-        <pre><code>ws.onmessage = (event) =&gt; {
-  if (!notificationCallback) return
+        <figcaption><span class="tag tag-adapters">adapter</span><span class="code-path">sdk/src/adapters/BleTransportNative.js, implements Transport</span></figcaption>
+        <pre><code>function onCharacteristicValue(event) {
+  if (event.peripheral !== peripheralId || !notificationCallback) return
+  const characteristicId = CHARACTERISTIC_IDS_BY_UUID[normalizeUuid(event.characteristic)]
   let reading
   try {
-    reading = decode(new Uint8Array(event.data))                     // decoding happens here — bytes never leave this file
+    reading = decode(toFrame(characteristicId, new Uint8Array(event.value)))  // decoding happens here — bytes never leave this file
   } catch {
     return                                                            // malformed frame: dropped, same as a lost BLE packet
   }
@@ -703,7 +716,7 @@ use_case = SamplingUseCase(..., sink=sink, ...)                       # DELIVERY
       <div class="code-block">
         <figcaption><span class="tag tag-application">application</span><span class="code-path">sdk/src/application/WearableClient.js</span></figcaption>
         <pre><code>constructor({ transport }) {
-  this._transport = transport                                      // PORT, injected — never `new MockTransport()`
+  this._transport = transport                                      // PORT, injected — never `new BleTransportNative()`
   this._transport.onNotification((reading) =&gt; this._handleNotification(reading))
 }
 
@@ -715,14 +728,14 @@ _handleNotification(reading) {                                      // no decode
       </div>
 
       <div class="code-block">
-        <figcaption><span class="tag tag-adapters">adapter</span><span class="code-path">companion-app/src/adapters/wearableClientDeviceConnection.js, implements DeviceConnection</span></figcaption>
+        <figcaption><span class="tag tag-adapters">adapter</span><span class="code-path">companion-app-native/src/adapters/nativeDeviceConnection.js, implements DeviceConnection</span></figcaption>
         <pre><code>client.on('heartRate', (r) =&gt;
   onReading({ characteristic: 'heart_rate', value: r.bpm, ts: r.ts }))  // translates SDK shape → app's internal shape</code></pre>
       </div>
 
       <div class="code-block">
-        <figcaption><span class="tag tag-application">application</span><span class="code-path">companion-app/src/application/useLiveView.js</span></figcaption>
-        <pre><code>disconnectRef.current = deviceConnection(deviceId, {                // PORT, injected by delivery/App.jsx
+        <figcaption><span class="tag tag-application">application</span><span class="code-path">companion-core/src/application/useLiveView.js</span></figcaption>
+        <pre><code>connectionRef.current = deviceConnection(deviceId, {                // PORT, injected by companion-app-native's App.tsx
   onReading: (reading) =&gt; {
     dispatch({ type: 'reading-received', reading })                 // → DOMAIN: liveViewReducer, via React dispatch
     batcher.push(reading)                                            // → DOMAIN: readingBatcher
@@ -732,7 +745,7 @@ _handleNotification(reading) {                                      // no decode
       </div>
 
       <div class="code-block">
-        <figcaption><span class="tag tag-domain">domain</span><span class="code-path">companion-app/src/domain/liveViewState.js — pure, no I/O, no React</span></figcaption>
+        <figcaption><span class="tag tag-domain">domain</span><span class="code-path">companion-core/src/domain/liveViewState.js — pure, no I/O, no React</span></figcaption>
         <pre><code>function applyReading(state, reading) {
   switch (reading.characteristic) {
     case 'heart_rate': return { ...state, currentHr: reading.value, lastUpdated: reading.ts }
@@ -742,24 +755,28 @@ _handleNotification(reading) {                                      // no decode
       </div>
 
       <div class="code-block">
-        <figcaption><span class="tag tag-delivery">delivery</span><span class="code-path">companion-app/src/delivery/LiveScreen.jsx — dumb, reads state only</span></figcaption>
-        <pre><code>&lt;span className="hr-value"&gt;{currentHr ?? '--'}&lt;/span&gt;</code></pre>
+        <figcaption><span class="tag tag-delivery">delivery</span><span class="code-path">companion-app-native/src/delivery/LiveScreen.tsx — dumb, reads state only</span></figcaption>
+        <pre><code>&lt;Text style={styles.hrValue}&gt;{currentHr ?? '--'}&lt;/Text&gt;</code></pre>
       </div>
 
-      <p style="max-width:var(--measure);"><strong>What crossed which boundary:</strong> the SDK's <code>application</code> layer (<code>WearableClient</code>) called into its own <code>domain</code> (<code>decode</code>) directly — application-depending-on-domain is expected, not a violation. The companion app's <code>application</code> layer (<code>useLiveView</code>) never imported <code>wearableClientDeviceConnection.js</code> — it received <code>deviceConnection</code> as a parameter; <code>delivery/App.jsx</code> is the only file that imports both <code>useLiveView</code> and the concrete adapter and wires them together.</p>
+      <p style="max-width:var(--measure);"><strong>What crossed which boundary:</strong> the SDK's <code>application</code> layer (<code>WearableClient</code>) called into its own <code>domain</code> (<code>decode</code>) directly — application-depending-on-domain is expected, not a violation. <code>companion-core</code>'s <code>application</code> layer (<code>useLiveView</code>) never imported <code>nativeDeviceConnection.js</code> — it received <code>deviceConnection</code> as a parameter; <code>companion-app-native/App.tsx</code> is the only file that imports both <code>useLiveView</code> and the concrete adapter and wires them together.</p>
 
       <h3 class="subsection-title" style="max-width:var(--measure);">8.3 Feature: the same reading, persisted to the cloud</h3>
 
       <div class="code-block">
-        <figcaption><span class="tag tag-application">application</span><span class="code-path">companion-app/src/application/useLiveView.js — same hook, continued</span></figcaption>
+        <figcaption><span class="tag tag-application">application</span><span class="code-path">companion-core/src/application/useLiveView.js — same hook, continued</span></figcaption>
         <pre><code>const flushTimer = setInterval(() =&gt; {
   const batch = batcher.flush()                                     // → DOMAIN: readingBatcher
-  if (batch.length &gt; 0) backendClient.postReadings(deviceId, batch)  // → PORT: BackendClient
+  if (batch.length &gt; 0) {
+    backendClient.postReadings(deviceId, batch).catch((err) =&gt; {    // → PORT: BackendClient
+      console.warn('useLiveView: postReadings failed', err)          // a dropped sync must not crash the live BLE stream
+    })
+  }
 }, FLUSH_INTERVAL_MS)</code></pre>
       </div>
 
       <div class="code-block">
-        <figcaption><span class="tag tag-adapters">adapter</span><span class="code-path">companion-app/src/adapters/backendClient.js, implements BackendClient</span></figcaption>
+        <figcaption><span class="tag tag-adapters">adapter</span><span class="code-path">companion-app-native/src/adapters/backendClient.js, implements BackendClient</span></figcaption>
         <pre><code>await fetch(`${baseUrl}/ingest`, { method: 'POST', body: JSON.stringify(body) })</code></pre>
       </div>
 
@@ -803,25 +820,26 @@ def ingest(request: IngestRequest) -&gt; IngestResponse:                # Pydant
       <div class="table-wrap"><table>
         <thead><tr><th>Component</th><th>Unit tests</th><th>Integration tests</th><th style="width:6.5rem;">Covered by</th></tr></thead>
         <tbody>
-          <tr><td><code>firmware-simulator/</code></td><td>domain (waveform, state machine, buffer), application (sampling — seq/status/control handling)</td><td>binary-frame wire round-trip against a real WebSocket</td><td class="num">33 tests</td></tr>
-          <tr><td><code>sdk/</code></td><td>protocol codec byte layouts + malformed-input rejection; <code>WearableClient</code> against a fake <code>Transport</code></td><td><em>deliberately none automated — see below</em></td><td class="num">23 tests</td></tr>
-          <tr><td><code>companion-app/</code></td><td>reducer, batcher, one component smoke test</td><td>—</td><td class="num">12 tests</td></tr>
+          <tr><td><code>firmware-esp32/</code></td><td>C, verified via <code>idf.py build</code> (compiler-checked, not a pytest-style suite)</td><td>Live hardware verification: real ESP32-C6 + physical phone, reconnect/buffering/MTU/Control Point round trips all confirmed</td><td class="num">build+live</td></tr>
+          <tr><td><code>sdk/</code></td><td>protocol/protobuf codec byte layouts + malformed-input rejection; <code>WearableClient</code> against a fake <code>Transport</code>; <code>BleTransportNative</code> against a mocked <code>BleManager</code></td><td>Live hardware verification (real ESP32-C6 + physical phone) — the real cross-process/cross-radio integration proof</td><td class="num">36 tests</td></tr>
+          <tr><td><code>companion-core/</code> + <code>companion-app-native/</code></td><td>reducer, batcher, hook-level tests (<code>companion-core</code>); composition-root smoke tests (Jest, <code>companion-app-native</code>)</td><td>Live hardware verification</td><td class="num">13 tests</td></tr>
           <tr><td><code>backend/</code></td><td>domain validation, use cases against fake repos</td><td>SQLAlchemy round-trip, FastAPI <code>TestClient</code></td><td class="num">14 tests</td></tr>
         </tbody>
       </table></div>
-      <p style="max-width:var(--measure);"><strong>82 automated tests total.</strong> The SDK's cross-process integration path (<code>WearableClient</code> talking to a <em>real</em> running firmware simulator) is deliberately <strong>not</strong> an automated test — spinning up a Python subprocess inside a JS test run adds real flakiness for little gain. Instead, <code>sdk/examples/standalone-demo.js</code> run manually against a live simulator is both the integration proof and the literal artifact the milestone plan's demo criterion asks for. This is a documented scope choice, not an oversight.</p>
+      <p style="max-width:var(--measure);"><strong>63 automated tests total, plus live-hardware verification as a standing requirement, not a substitute.</strong> There is deliberately no automated cross-process/cross-radio integration test — a real BLE connection can't be exercised headlessly in CI. Live verification against a real ESP32-C6 and a physical phone is what actually proves the chain works, run at every point the firmware, SDK, or app changed in a way that could affect it.</p>
       <p style="max-width:var(--measure);"><strong>Manual, live verification is not optional</strong> — it's the step that actually found every bug listed in §6.1, none of which any automated test caught. At every milestone: start the real stack, click through the actual demo path, and specifically try to break the reconnect/disconnect and multi-client edges, not just the happy path.</p>
     </section>
 
     <section id="s10" class="wide">
       <h2 class="section-title"><span class="num">10</span>Known limitations, out of scope, and where to look next</h2>
-      <p style="max-width:var(--measure);"><strong>Updated 2026-07-31:</strong> the two biggest items this section used to list — real BLE and a native companion app — are no longer out of scope. A real-hardware pivot (branch <code>ble-hardware-port</code>) shipped a genuine ESP32-C6 + NimBLE GATT server (<code>firmware-esp32/</code>) and a React Native app (<code>companion-app-native/</code>, over <code>react-native-ble-manager</code>), verified live end to end: real Bluetooth, a physical phone, live-streaming heart rate and step count. The web app (<code>companion-app/</code>) still uses a mocked transport by default and stays that way — it's the fast-iteration path, not replaced. See <code>docs/12_Technical_PRD_SDK.md</code> §9, <code>docs/03_Technical_PRD_Firmware_Simulator.md</code> §9, and the README's "Real-hardware demo" section.</p>
+      <p style="max-width:var(--measure);"><strong>Updated 2026-07-31:</strong> the two biggest items this section used to list — real BLE and a native companion app — are no longer out of scope. A real-hardware pivot (branch <code>ble-hardware-port</code>) shipped a genuine ESP32-C6 + NimBLE GATT server (<code>firmware-esp32/</code>) and a React Native app (<code>companion-app-native/</code>, over <code>react-native-ble-manager</code>), verified live end to end: real Bluetooth, a physical phone, live-streaming heart rate and step count.</p>
+      <p style="max-width:var(--measure);"><strong>Updated 2026-07-31 (compaction pass):</strong> the mocked chain (<code>firmware-simulator/</code>, a Python stand-in device; <code>companion-app/</code>, a web app) that served M1–M3 has been removed entirely, not kept alongside the real one — once the real hardware chain fully replaced it, keeping the mocked path around was unrelated surface area, not a safety net. See <code>docs/12_Technical_PRD_SDK.md</code> §7, <code>docs/15_BLE_SDK_Deep_Dive.html</code>, and the README's "Real-hardware demo" section.</p>
       <p style="max-width:var(--measure);"><strong>Explicitly out of scope for this POC:</strong></p>
       <ul style="max-width:var(--measure);">
         <li>Sleep, SpO2</li>
         <li>Analytics, trends, alerts (M4 — Flex)</li>
         <li>Multi-user, admin/fleet view (M5 — Flex)</li>
-        <li>Real OTA/DFU (Control Point stub only, both in the firmware simulator and the real ESP32 firmware)</li>
+        <li>Real OTA/DFU (Control Point stub only, on the real ESP32 firmware)</li>
         <li>Connection-parameter negotiation beyond illustrative defaults</li>
         <li>Real BLE for the <em>web</em> app specifically — Safari on iOS has no Web Bluetooth support at all, so real BLE from a browser could never reach an iPhone regardless; <code>companion-app-native</code> is the real-BLE path</li>
       </ul>
@@ -830,17 +848,16 @@ def ingest(request: IngestRequest) -&gt; IngestResponse:                # Pydant
         <thead><tr><th style="width:22%">Doc</th><th>What's there</th></tr></thead>
         <tbody>
           <tr><td><code>01_Architecture_Overview.md</code></td><td>The 8-layer reference architecture, POC assumptions, the lean-vs-upgrade table in full</td></tr>
-          <tr><td><code>03_Technical_PRD_Firmware_Simulator.md</code></td><td>The full GATT profile spec (§4) and power/memory considerations (§8)</td></tr>
-          <tr><td><code>04_Technical_PRD_Companion_App.md</code></td><td>Screens, functional/non-functional requirements</td></tr>
+          <tr><td><code>04_Technical_PRD_Companion_App.md</code></td><td>Screens, functional/non-functional requirements (companion-app-native)</td></tr>
           <tr><td><code>05_Technical_PRD_Backend_Cloud.md</code></td><td>Full data model, API surface, non-functional requirements</td></tr>
-          <tr><td><code>08_Engineering_Principles_Clean_Architecture.md</code></td><td>The clean-architecture rule in full, with the original worked example (a 148bpm alert)</td></tr>
+          <tr><td><code>08_Engineering_Principles_Clean_Architecture.md</code></td><td>The clean-architecture rule in full, with worked examples</td></tr>
           <tr><td><code>09_Block_Diagrams.html</code></td><td>Every component's internal block diagram, milestone by milestone</td></tr>
-          <tr><td><code>12_Technical_PRD_SDK.md</code></td><td>The SDK's original spec</td></tr>
-          <tr><td><code>10</code>/<code>11</code>/<code>13_Milestone_*_Explained.md</code></td><td>Narrative walkthroughs per milestone, with exact demo scripts</td></tr>
+          <tr><td><code>12_Technical_PRD_SDK.md</code></td><td>The SDK's full spec, including the real-BLE transport and protobuf migration</td></tr>
+          <tr><td><code>15_BLE_SDK_Deep_Dive.html</code></td><td>Full code-level BLE walkthrough — GATT profile, wire encoding, GAP, both SDKs, protobuf, real bugs found</td></tr>
           <tr><td><code>00_Journey_Log.md</code></td><td>The complete, unedited history of every decision, setback, and fix, in the order it actually happened</td></tr>
         </tbody>
       </table></div>
-      <p style="max-width:var(--measure);"><strong>To run it:</strong> <code>./scripts/run_demo.sh</code> (mocked demo, all three services together), or see <code>docs/13_Milestone_3_Explained.html</code> §7 for the manual per-terminal version and the SDK's standalone demo command. For the real-hardware demo (ESP32-C6 + a physical phone over real Bluetooth), see the README's "Real-hardware demo" section.</p>
+      <p style="max-width:var(--measure);"><strong>To run it:</strong> see the README's "Real-hardware demo" section — a real ESP32-C6 flashed and running, the backend started, and <code>companion-app-native</code> built onto a physical phone via <code>react-native run-ios</code>/<code>run-android</code>.</p>
     </section>
 
     <footer class="doc-footer">

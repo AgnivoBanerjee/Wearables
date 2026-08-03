@@ -4,14 +4,14 @@ import { useTheme } from './theme'
 const watchPhoto = require('../assets/watch-photo.jpg')
 
 /**
- * Ports companion-app/src/delivery/Onboarding.jsx's device-photo hero and
- * prop contract (deviceName is a display-only label from the composition
- * root — never the real deviceId the connection uses, so this stays a
- * pure presentational component).
+ * Ported from an earlier web app's device-photo hero and prop contract
+ * (since removed; deviceName is a display-only label from the
+ * composition root — never the real deviceId the connection uses, so
+ * this stays a pure presentational component).
  *
  * No longer simulates a "searching, then found" beat before showing
- * Connect: that made sense when the underlying transport was always
- * MockTransport (a real device search never actually happened, so a fake
+ * Connect: that made sense back when the underlying transport was
+ * always a mock (a real device search never actually happened, so a fake
  * one stood in for it), but companion-app-native talks real BLE — a real
  * scan already happens for real once Connect is tapped
  * (BleTransportNative.js). An artificial delay in front of that was just

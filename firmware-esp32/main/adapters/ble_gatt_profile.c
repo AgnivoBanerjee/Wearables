@@ -52,9 +52,9 @@ static const char *TAG = "ble_gatt_profile";
  * Standard 16-bit UUIDs (Heart Rate, Battery) are BLE SIG-assigned —
  * declared directly.
  *
- * The custom Wearable Activity service reuses the same 128-bit UUID
- * base as docs/03 §4 (6e400001-b5a3-f393-e0a9-e50e24dcca9e, matching
- * firmware-simulator's protocol exactly). NimBLE's BLE_UUID128_DECLARE
+ * The custom Wearable Activity service uses the 128-bit UUID base
+ * specified in docs/15_BLE_SDK_Deep_Dive.html §2
+ * (6e400001-b5a3-f393-e0a9-e50e24dcca9e). NimBLE's BLE_UUID128_DECLARE
  * takes the 16 bytes in little-endian wire order — i.e. reversed from
  * how the UUID string reads left-to-right. Only the last array element
  * differs between these four declarations (0x01 service / 0x02 step /
